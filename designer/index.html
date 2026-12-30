@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TV home designer</title>
+<link rel="stylesheet" href="designer.css">
+</head>
+<body>
+<header>
+  <strong>TV home designer</strong>
+  <select id="layouts" aria-label="Open a layout"></select>
+  <button id="save">Save</button>
+  <button id="saveas">Save as</button>
+  <button id="del" class="quiet">Delete layout</button>
+  <span class="gap"></span>
+  <button id="undo" title="Ctrl+Z">Undo</button>
+  <button id="redo" title="Ctrl+Y">Redo</button>
+  <button id="remote" class="main">Try with remote</button>
+</header>
+<main>
+  <aside id="add"><h2>Add a tile</h2><div id="palette"></div></aside>
+  <section id="stage">
+    <div id="tv"><iframe id="frame" title="TV preview"></iframe><div id="over"></div><div id="wait">Starting the TV preview&hellip;</div></div>
+    <div id="bar"><span id="status" role="status"></span><span class="gap"></span><label title="How much this layout asks of the TV">TV load <meter id="load" min="0" max="100" low="45" high="70" optimum="0"></meter> <span id="loadn"></span></label></div>
+    <ul id="notes"></ul>
+  </section>
+  <aside id="props"></aside>
+</main>
+<script src="teams.js"></script>
+<script src="designer.js"></script>
+</body>
+</html>

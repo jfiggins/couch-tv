@@ -1,0 +1,33 @@
+:root{color-scheme:dark;--bg:#15171c;--side:#1c1f26;--line:#2e323c;--text:#e8eaf0;--dim:#9aa1b0;--accent:#6fb1ff;--bad:#ff8a7a}
+*{box-sizing:border-box}
+body{margin:0;height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--text);font:14px/1.45 "Segoe UI",system-ui,sans-serif}
+header{display:flex;gap:8px;align-items:center;padding:10px 14px;background:var(--side);border-bottom:1px solid var(--line)}
+header strong{margin-right:10px;font-size:15px}.gap{flex:1}
+button,select,input{font:inherit;color:inherit;background:#272b34;border:1px solid var(--line);border-radius:6px;padding:6px 11px}
+button{cursor:pointer}button:hover:not(:disabled){background:#323743}button:disabled{opacity:.4;cursor:default}
+button.main{background:var(--accent);color:#0b1524;border-color:transparent;font-weight:600}button.main:hover{background:#8cc1ff}
+button.quiet{background:none}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+main{flex:1;display:grid;grid-template-columns:190px minmax(0,1fr) 310px;min-height:0}
+aside{background:var(--side);overflow:auto;padding:14px}#add{border-right:1px solid var(--line)}#props{border-left:1px solid var(--line);overflow-x:hidden;scrollbar-gutter:stable}
+h2{font-size:14px;margin:0 0 10px}h3{font-size:12px;color:var(--dim);margin:16px 0 6px;font-weight:600}
+#palette button{display:block;width:100%;text-align:left;margin-bottom:5px}
+#stage{display:flex;flex-direction:column;padding:16px;min-width:0;overflow:auto}
+#tv{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:8px;overflow:hidden;flex:none;max-width:calc((100vh - 170px)*16/9);margin:0 auto}
+#frame{position:absolute;left:0;top:0;width:1920px;height:1080px;border:0;transform-origin:0 0}
+#over{position:absolute;inset:0;touch-action:none}#wait{position:absolute;inset:0;display:grid;place-items:center;background:#000;color:var(--dim)}
+.box{position:absolute;border:1px solid transparent;border-radius:4px;cursor:move}
+.box:hover{border-color:rgba(255,255,255,.5)}.box.sel{border:2px solid var(--accent)}
+.box .tag{position:absolute;left:0;top:-20px;background:var(--accent);color:#0b1524;font-size:11px;font-weight:600;padding:1px 6px;border-radius:3px;display:none;white-space:nowrap}
+.box.sel .tag{display:block}.box.low .tag{top:auto;bottom:-20px}.box.tight .tag{top:0;bottom:auto}
+.h{position:absolute;width:12px;height:12px;background:#fff;border:2px solid var(--accent);border-radius:3px;display:none}.box.sel .h{display:block}
+.h.nw{left:-7px;top:-7px;cursor:nwse-resize}.h.ne{right:-7px;top:-7px;cursor:nesw-resize}.h.sw{left:-7px;bottom:-7px;cursor:nesw-resize}.h.se{right:-7px;bottom:-7px;cursor:nwse-resize}
+.guide{position:absolute;background:#ff5fa2;pointer-events:none}.guide.v{width:1px;top:0;bottom:0}.guide.h1{height:1px;left:0;right:0}
+#bar{display:flex;align-items:center;margin:10px auto 0;width:100%;color:var(--dim);max-width:calc((100vh - 170px)*16/9)}meter{width:90px;vertical-align:middle}
+#notes{margin:8px auto 0;padding-left:18px;color:#f3c26b;width:100%;max-width:calc((100vh - 170px)*16/9)}#notes:empty{display:none}
+.row{display:flex;align-items:center;gap:8px;margin-bottom:8px}.row>span:first-child{flex:1;color:var(--dim)}.row input[type=text],.row select{width:150px}.row input[type=number]{width:68px}.two .row{gap:4px}.two .row input{min-width:0}
+.row input[type=color]{width:52px;padding:2px;height:30px}.two{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+.list{list-style:none;margin:0 0 8px;padding:0}.list li{display:flex;align-items:center;gap:4px;padding:3px 0;border-bottom:1px solid var(--line)}.list li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.list button{padding:2px 8px}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}.dim{color:var(--dim)}.full{width:100%}
+@media(max-width:900px){main{grid-template-columns:150px minmax(0,1fr) 230px}}
+.photos{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:12px}.photos button{padding:0;aspect-ratio:16/9;overflow:hidden;border:2px solid transparent}.photos button[aria-pressed=true]{border-color:var(--accent)}.photos img{width:100%;height:100%;object-fit:cover;display:block}

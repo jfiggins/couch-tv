@@ -1,0 +1,12 @@
+{
+ "v": 1,
+ "background": { "colour": "#1b2a4a", "colour2": "#0a0d16", "angle": 160 },
+ "look": { "accent": "#6fb1ff" },
+ "objects": [
+  { "id": "clock", "type": "widget", "kind": "clock", "x": 80, "y": 60, "w": 560, "h": 200, "opts": { "format": "12h", "date": true, "align": "left" } },
+  { "id": "weather", "type": "widget", "kind": "weather", "x": 1460, "y": 60, "w": 380, "h": 240, "opts": { "place": true, "hilo": true }, "style": { "panel": "solid" } },
+  { "id": "home", "type": "widget", "kind": "controls", "x": 80, "y": 320, "w": 560, "h": 480, "opts": { "label": "Home" }, "style": { "panel": "solid" } },
+  { "id": "teams", "type": "widget", "kind": "myteams", "x": 1220, "y": 340, "w": 620, "h": 460, "opts": { "teams": ["mlb:cin", "mlb:tb", "nfl:cin", "nhl:tb"] }, "style": { "panel": "solid" } },
+  { "id": "dock", "type": "widget", "kind": "dock", "x": 260, "y": 860, "w": 1400, "h": 160, "start": true, "opts": { "apps": ["youtube", "netflix", "prime", "disney", "max", "peacock", "youtubetv", "espn"], "icon": 112, "more": true }, "style": { "panel": "glass" } }
+ ]
+}

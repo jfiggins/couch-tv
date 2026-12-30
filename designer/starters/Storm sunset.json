@@ -1,0 +1,114 @@
+{
+ "v": 1,
+ "background": {
+  "image": "backgrounds/albury-storm.jpg",
+  "darken": 0.3
+ },
+ "look": {
+  "accent": "#ffb765"
+ },
+ "objects": [
+  {
+   "id": "clock",
+   "type": "widget",
+   "kind": "clock",
+   "x": 80,
+   "y": 60,
+   "w": 700,
+   "h": 270,
+   "opts": {
+    "look": "tall",
+    "format": "12h",
+    "ampm": false,
+    "date": "long",
+    "align": "left"
+   },
+   "style": {
+    "panel": "none"
+   }
+  },
+  {
+   "id": "weather",
+   "type": "widget",
+   "kind": "weather",
+   "x": 1460,
+   "y": 60,
+   "w": 380,
+   "h": 240,
+   "opts": {
+    "place": true,
+    "hilo": true
+   },
+   "style": {
+    "panel": "glass",
+    "corners": "round"
+   }
+  },
+  {
+   "id": "home",
+   "type": "widget",
+   "kind": "controls",
+   "x": 80,
+   "y": 392,
+   "w": 540,
+   "h": 420,
+   "opts": {
+    "label": "Home"
+   },
+   "style": {
+    "panel": "glass",
+    "corners": "round"
+   }
+  },
+  {
+   "id": "teams",
+   "type": "widget",
+   "kind": "myteams",
+   "x": 1220,
+   "y": 340,
+   "w": 620,
+   "h": 472,
+   "opts": {
+    "teams": [
+     "mlb:cin",
+     "mlb:tb",
+     "nfl:cin",
+     "nhl:tb"
+    ]
+   },
+   "style": {
+    "panel": "glass",
+    "corners": "round"
+   }
+  },
+  {
+   "id": "dock",
+   "type": "widget",
+   "kind": "dock",
+   "x": 220,
+   "y": 868,
+   "w": 1480,
+   "h": 152,
+   "start": true,
+   "opts": {
+    "apps": [
+     "youtube",
+     "netflix",
+     "prime",
+     "disney",
+     "max",
+     "peacock",
+     "youtubetv",
+     "espn"
+    ],
+    "icon": 112,
+    "more": true
+   },
+   "style": {
+    "panel": "glass",
+    "corners": "round",
+    "app_shape": "rounded"
+   }
+  }
+ ]
+}

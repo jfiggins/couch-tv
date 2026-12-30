@@ -363,7 +363,7 @@
     "nowplaying", "soundscape", "speakers",
     "aircon", "scenes", "controls", "camera", "doorbell", "energy", "sensor", "battery", "pool",
     "bins", "people", "agenda", "note", "list",
-    "card", "quote", "word", "news", "sports", "stocks", "commute",
+    "card", "quote", "word", "news", "sports", "myteams", "stocks", "commute",
     "welcome", "quick", "wifi", "guide", "screentime", "ask", "agent", "stack", "tvsettings", "vpn"];
   // which panel each kind has when its style does not say (glass, solid, colour, paper, none)
   var WPANEL = { clock: "none", tallclock: "none", glassclock: "none", flipclock: "none", date: "none", welcome: "none", quote: "none", quick: "none",
@@ -442,6 +442,8 @@
     hours: function (v) { return v === "auto" ? "auto" : SAN.n(v, 1, 24, true); }, shuffle: SAN.b, price: SAN.b,
     days: function (v) { return SAN.pick(v, ["today", "two", "week"]); }, games: function (v) { return SAN.pick(v, ["all", "live", "mine"]); },
     league: function (v) { return SAN.pick(v, WEB_LEAGUES); },
+    // My teams (own/myteams.js): "<league>:<letters>", never a link or a word
+    teams: function (v) { return SAN.list(v, 8, function (x) { return typeof x === "string" && /^(mlb|nfl|nhl|nba):[a-z]{2,5}$/.test(x) ? x : undefined; }); },
     // a team's name as ESPN writes it ("Philadelphia 76ers", "Brighton & Hove Albion"): letters, digits, spaces and & . ' -
     team: function (v) { v = typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, 40) : ""; // never a secret: no word over 16 letters, and digits only in a short word ("76ers"), never a token
       return /^[A-Za-z0-9\u00c0-\u024f][A-Za-z0-9\u00c0-\u024f &.'-]*$/.test(v) && !v.split(" ").some(secretish) && v.split(/[ &.'-]+/).every(function (w) { return w.length <= 16 && (!/[0-9]/.test(w) || w.length <= 5); }) ? v : undefined; },
@@ -467,7 +469,7 @@
     nowplaying: "", soundscape: "sound volume", speakers: "",
     aircon: "entity others tint", scenes: "label", controls: "label controls cols", camera: "label", doorbell: "", energy: "", sensor: "label", battery: "low",
     bins: "label weekday alt anchor lid_a lid_b bin_a bin_b", people: "names", agenda: "label align days", note: "align byline", list: "label icon align done",
-    card: "label text icon", quote: "text sub mood", word: "lang meaning", news: "feed label align count", sports: "label league team align games", stocks: "label tickers align price", commute: "label arrive_h arrive_m buffer weekdays align",
+    card: "label text icon", quote: "text sub mood", word: "lang meaning", news: "feed label align count", sports: "label league team align games", myteams: "label teams", stocks: "label tickers align price", commute: "label arrive_h arrive_m buffer weekdays align",
     welcome: "kicker text sub align source times", quick: "quick align", wifi: "align hidepass", guide: "align", screentime: "align appcount", ask: "label align keep", agent: "label align keep who", stack: "",
     tvsettings: "words", vpn: "label apps"
   };

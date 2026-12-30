@@ -12,7 +12,7 @@
   // English. clock: the usual clock there, used when neither config.json nor Home settings picked
   // one (else 12 hour). country: where the place search looks first.
   var LANGS = [
-    { id: "en", name: "English", locale: "en-AU" },
+    { id: "en", name: "English", locale: "en-US" },
     { id: "en-GB", name: "English (UK)", locale: "en-GB", base: "en", clock: "24h", country: "GB" },
     { id: "es", name: "Español", locale: "es-ES" },
     { id: "es-MX", name: "Español (México)", locale: "es-MX", base: "es" },

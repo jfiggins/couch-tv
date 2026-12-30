@@ -205,7 +205,7 @@
       return stop(m, "missing", key, appName(key, env));
     }
     var name = appName(pkg, env), url = iconUrl(pkg, env, a), c = catApp(pkg);
-    var n = E("div", "cw-app", "width:" + px(a) + ";height:" + px(a) + ";padding:" + px(a * 0.08) + ";border-radius:" + px(a * 0.24) + ";font-size:" + px(clamp(a * 0.17, 23, 40)) + (c && !c.icon && /^#[0-9a-f]{6}$/i.test(c.colour) ? ";background:" + c.colour : ""), [name]);
+    var n = E("div", "cw-app", "width:" + px(a) + ";height:" + px(a) + ";padding:" + px(a * 0.08) + ";border-radius:" + px(a * 0.24) + ";font-size:" + px(Math.min(clamp(a * 0.17, 23, 40), a * 0.84 / (0.62 * Math.max.apply(null, name.split(" ").map(function (w) { return w.length || 1; }))))) + (c && !c.icon && /^#[0-9a-f]{6}$/i.test(c.colour) ? ";background:" + c.colour : ""), [name]);
     if (url && (env.imgOk ? (env.imgOk(url) || /^(https?:|\.\.\/|\/|demo\/|backgrounds\/|app-icons\/)/.test(url)) : true)) {
       var img = document.createElement("img");
       img.alt = ""; img.src = url; img.style.cssText = "position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover";
@@ -563,8 +563,8 @@
     var hh = d.getHours(), mm = d.getMinutes(), m2 = (mm < 10 ? "0" : "") + mm, ss = d.getSeconds(), s2 = secs ? ":" + (ss < 10 ? "0" : "") + ss : "";
     return h24 ? { t: (hh < 10 ? "0" : "") + hh + ":" + m2 + s2, ap: "" } : { t: (hh % 12 || 12) + ":" + m2 + s2, ap: hh < 12 ? "am" : "pm" };
   }
-  function longDate(d) { return DAYS[d.getDay()] + " " + d.getDate() + " " + MONTHS[d.getMonth()]; }
-  function shortDate(d) { return DAYS[d.getDay()].slice(0, 3) + " " + d.getDate() + " " + MONTHS[d.getMonth()].slice(0, 3); }
+  function longDate(d) { return DAYS[d.getDay()] + ", " + MONTHS[d.getMonth()] + " " + d.getDate(); }
+  function shortDate(d) { return DAYS[d.getDay()].slice(0, 3) + ", " + MONTHS[d.getMonth()].slice(0, 3) + " " + d.getDate(); }
   function partOfDay(d) { var h = d.getHours(); return h < 5 ? "night" : h < 12 ? "morning" : h < 17 ? "afternoon" : h < 21 ? "evening" : "night"; }
   var NUMW = ["twelve", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
   // the minutes in words, 1 to 29 ("twenty two"), for the word clock to the minute
@@ -4063,8 +4063,9 @@
     var sh = shell(o, b, env), root = sh.root, st = o.style || {};
     // the edge inside the box (editor fixes, 9 Dec 2026): none with no box, 8 px in one, so the content fills the box
     var bare = root.classList.contains("cw-bare") || root.classList.contains("cw-photo");
-    b.edge = bare ? 0 : 16;
-    if (!bare) root.style.setProperty("--pad", "8px");
+    var roomy = !bare && st.corners === "round" && b.w >= 300 && b.h >= 140;   // rounded boxes: more space inside, so words stay clear of the curve
+    b.edge = bare ? 0 : roomy ? 40 : 16;
+    if (!bare) root.style.setProperty("--pad", roomy ? "20px" : "8px");
     // a transform, not CSS zoom: an older TV WebView (Chrome 91, tested on the low end emulator, 28 Nov 2026) measures a
     // zoomed box in its own unzoomed pixels, which put the remote's stops in the wrong place; a transform measures right
     if (z > 1) { root.style.transformOrigin = "0 0"; root.style.webkitTransformOrigin = "0 0"; root.style.transform = root.style.webkitTransform = "scale(" + Math.round(z * 1000) / 1000 + ")"; root.setAttribute("data-zoom", String(z)); }
