@@ -1088,5 +1088,5 @@ def public(tv_id=None):
             "default_tv": DEFAULT_TV, "ask": {"enabled": ASK_ENABLED}, "phone_remote": PHONE_REMOTE,
             "spotify": SPOTIFY,
             # only when config.json has one: without it the home is exactly as before
-            **({"design": TV_DESIGNS.get(tv_id) or DESIGN} if (TV_DESIGNS.get(tv_id) or DESIGN) else {}),
+            **({"design": TV_DESIGNS.get(tv_id or DEFAULT_TV) or DESIGN} if (TV_DESIGNS.get(tv_id or DEFAULT_TV) or DESIGN) else {}),
             **({"design_store": DESIGN_STORE} if DESIGN_STORE is not None else {})}
