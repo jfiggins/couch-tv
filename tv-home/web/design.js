@@ -370,11 +370,12 @@
     "aircon", "scenes", "controls", "camera", "doorbell", "energy", "sensor", "battery", "pool", "speakers"];
   // a stack goes when any of its widgets would (its other widgets keep their settings by their place in it)
   // a controls tile that names its own switches stays: those were picked for this room (a guest's own light and fan);
-  // so does a sensor tile that names its own (the room's temperature)
+  // so does a sensor tile that names its own (the room's temperature), and a thermostat tile that does
   function guestHides(o) {
     if (o.type === "smart") return true;
     if (o.type === "widget" && o.kind === "controls" && list(obj(o.opts).switches).length) return false;
     if (o.type === "widget" && o.kind === "sensor" && obj(o.opts).reading) return false;
+    if (o.type === "widget" && o.kind === "aircon" && obj(o.opts).entity) return false;
     if (o.type === "group") return list(o.controls).some(function (c) { return !obj(c).app; });
     return o.type === "widget" && (GUEST_HIDES.indexOf(o.kind) >= 0 || (o.kind === "stack" && list(o.items).some(function (it) { return GUEST_HIDES.indexOf(obj(it).kind) >= 0; })));
   }
@@ -2816,8 +2817,11 @@
       var s = cur && find(S, cur.id);
       if (!s) return { cur: startStop(S), last: null, moved: true };
       var dir = dx + "," + dy, from = { id: cur.id, i: cur.i };
-      // back the way you came: to where you were
-      if (last && last.dir === (-dx) + "," + (-dy) && last.to.id === cur.id && last.to.i === cur.i && find(S, last.from.id)) return { cur: { id: last.from.id, i: last.from.i }, last: null, moved: true };
+      // back the way you came: to where you were. Down into another widget's apps goes to that widget, but to
+      // the app right below, not the one you left it from
+      var was = last && last.dir === (-dx) + "," + (-dy) && last.to.id === cur.id && last.to.i === cur.i && find(S, last.from.id);
+      if (was && dy > 0 && was.id !== s.id && was.inner.length) { var c0 = { id: was.id, i: into(was) }; return { cur: c0, last: { dir: dir, from: from, to: c0 }, moved: true }; }
+      if (was) return { cur: { id: last.from.id, i: last.from.i }, last: null, moved: true };
       // inside the widget first
       if (s.inner.length && cur.i >= 0 && s.inner[cur.i]) {
         var ib = s.inner[cur.i];
@@ -2830,16 +2834,25 @@
         if (!p && dx && s.grid && s.inner[cur.i + dx]) p = { k: cur.i + dx };
         if (p) { var c1 = { id: s.id, i: p.k }; return { cur: c1, last: { dir: dir, from: from, to: c1 }, moved: true }; }
       }
-      var t = pick(s.box, S.filter(function (x) { return x !== s; }), dx, dy);
+      // Up or Down out of a wide widget (a dock) goes to what is over or under the app you are on: of the widgets in
+      // line with the whole of it, the one nearest that app
+      var others = S.filter(function (x) { return x !== s; }), here = s.box, it = dy && cur.i >= 0 && s.inner[cur.i];
+      if (it) {
+        var inLine = others.filter(function (x) { return beyond(s.box, x.box, dx, dy) && overlap(s.box, x.box, dx) > 1; });
+        here = { l: it.l, r: it.r, t: s.box.t, b: s.box.b };
+        if (inLine.length) others = inLine;
+      }
+      var t = pick(here, others, dx, dy);
       if (!t) return { cur: cur, last: last, moved: false };   // the edge of the screen: nothing happens, nothing wraps
-      var i = -1;
-      if (t.inner.length) {
+      // which of a widget's items a press lands on: the nearest to where you are
+      function into(t) {
+        if (!t.inner.length) return -1;
         var at = cur.i >= 0 && s.inner[cur.i] ? s.inner[cur.i] : s.box, cands = t.inner.map(function (bx, k) { return { k: k, box: bx }; });
         var q = pick(at, cands, dx, dy);
         if (!q) { var cx = (at.l + at.r) / 2, cy = (at.t + at.b) / 2; cands.sort(function (a, b) { return Math.abs((a.box.l + a.box.r) / 2 - cx) + Math.abs((a.box.t + a.box.b) / 2 - cy) - Math.abs((b.box.l + b.box.r) / 2 - cx) - Math.abs((b.box.t + b.box.b) / 2 - cy); }); q = cands[0]; }
-        i = q.k;
+        return q.k;
       }
-      var c2 = { id: t.id, i: i };
+      var c2 = { id: t.id, i: into(t) };
       return { cur: c2, last: { dir: dir, from: from, to: c2 }, moved: true };
     }
     function boxesOf(S) { return S.map(function (x) { return { id: x.id, box: x.box, inner: x.inner.map(rectOf), el: x.el, grid: x.grid }; }); }

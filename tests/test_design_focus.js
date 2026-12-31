@@ -53,6 +53,18 @@ r = CD.nav.step(S2, r.cur, r.last, 1, 0);
 ok(r.cur.id === "g", "and leaves the folder when its apps run out that way");
 r = CD.nav.step(S2, r.cur, r.last, -1, 0);
 ok(same(r.cur, { id: "f", i: 1 }), "coming back lands on the app it left from");
+// Down into a dock goes to the app right below, also when you had just come up from another one
+const D3 = [{ id: "left", box: { l: 80, t: 572, r: 540, b: 812 }, inner: [] }, { id: "dock", box: { l: 220, t: 868, r: 1700, b: 1020 }, inner: [0, 1, 2, 3, 4].map((k) => ({ l: 252 + k * 142, t: 888, r: 364 + k * 142, b: 1000 })) }];
+r = CD.nav.step(D3, { id: "dock", i: 4 }, null, 0, -1);
+ok(r.cur.id === "left", "Up from the dock's fifth app goes to the tile");
+r = CD.nav.step(D3, r.cur, r.last, 0, 1);
+ok(same(r.cur, { id: "dock", i: 0 }), "Down goes to the first app, right below the tile, not back to the fifth");
+r = CD.nav.step(D3, r.cur, r.last, 0, -1);
+ok(r.cur.id === "left", "and Up goes back to the tile");
+const D4 = D3.concat([{ id: "right", box: { l: 700, t: 572, r: 1100, b: 812 }, inner: [] }]);
+r = CD.nav.step(D4, { id: "dock", i: 4 }, null, 0, -1);
+ok(r.cur.id === "right", "Up goes to the tile over the app you are on, " + r.cur.id);
+ok(CD.nav.step(D4, { id: "dock", i: 1 }, null, 0, -1).cur.id === "left", "and from an app further left to the tile over that one");
 // apps in rows (a folder or app grid, grid: true): 3 across then 1, the remote goes 0, 1, 2, 3 by Right
 // (0.13.10: Right from the third skipped the fourth, one row down, and went to the Settings button)
 const app = (c, r) => ({ l: 104 + c * 180, t: 84 + r * 180, r: 264 + c * 180, b: 244 + r * 180 });

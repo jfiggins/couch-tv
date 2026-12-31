@@ -2339,7 +2339,9 @@
     { entity: "climate.bed_2", name: "Bed 2", ok: true, state: "off", action: "off", target: 22, current: 25, min: 16, max: 30, step: 0.5, modes: ["off", "cool", "heat", "dry", "fan_only", "auto"], fan_modes: ["low", "medium", "high", "auto"], fan: "auto" }];
   var MODE_WORD = { off: "Off", heat: "Heat", cool: "Cool", heat_cool: "Heat and cool", auto: "Auto", dry: "Dry", fan_only: "Fan" };
   var MODE_COL = { heat: "#ff9f0a", cool: "#64d2ff", heat_cool: "#bf5af2", auto: "#30d158", dry: "#ffd60a", fan_only: "#e5e5ea" };
-  function roomsOf(env, o) { if (env.demo) { var pk = pickedEntities(env, o, "climate"); return pk.length ? pk.map(function (e, i) { return assign2(DEMO_ROOMS[i % DEMO_ROOMS.length], { entity: e, name: entityName(e) }); }) : DEMO_ROOMS; } return env.rooms || []; }
+  function roomsOf(env, o) { if (env.demo) { var pk = pickedEntities(env, o, "climate"); return pk.length ? pk.map(function (e, i) { return assign2(DEMO_ROOMS[i % DEMO_ROOMS.length], { entity: e, name: entityName(e) }); }) : DEMO_ROOMS; } return ownRooms(env, o, env.rooms || []); }
+  // in guest mode only the room this tile names, never the others
+  function ownRooms(env, o, l) { return env.guest ? l.filter(function (r) { return r.entity === setting(o, env, "entity"); }) : l; }
   function roomOn(r) { return r.ok !== false && r.state !== "off"; }
   function roomMode(r) { return r.ok === false ? "Not answering" : MODE_WORD[r.state] || (r.state ? String(r.state) : "On"); }
   // a room's temperatures are in Home Assistant's own unit (a room that says so, else one whose top
@@ -2381,8 +2383,8 @@
       var nm1 = fitWords(root, r.name || "Aircon", b.w - ed(b) - 30, 23, 1, 700, "color:var(--ink);min-width:0"), nmA = nm1 || fitWords(root, r.name || "Aircon", b.w - ed(b) - 30, 23, 2, 700, "color:var(--ink);min-width:0");
       add(root, [E("div", "cw-row cw-sp", "align-items:flex-start", [nmA, dot]), E("div", "cw-grow"),
         E("div", "cw-big", "font-size:" + px(nm1 ? clamp(b.w * 0.36, 44, 64) : 40), [r.current != null ? Math.round(tconv(r.current, r, env)) + "°" : tdeg(r.target, r, env)]), E("div", "cw-t23 cw-ell", "", [on ? roomMode(r) + " " + tdeg(r.target, r, env) : "Off"])]);
-    } else if (b.h < 200) {
-      // a wide tile: the room and its mode beside the set temperature
+    } else if (b.h < 280) {
+      // a wide tile: the room and its mode beside the set temperature (under 280 high a dial is too small for its words)
       add(root, E("div", "cw-row", "height:100%;width:100%;justify-content:center", [E("div", "cw-col", "flex:0 1 auto;min-width:0", [fitLab(root, "aircon", r.name || "Aircon", b.w - ed(b) - 140), E("div", "cw-row", "margin-top:8px", [dot, E("span", "cw-t25 cw-ell", "margin-left:12px;color:var(--ink);font-weight:650", [on ? roomMode(r) : "Off"])]),
         E("div", "cw-t23 cw-ell", "margin-top:2px", [tl("Now {temp}", { temp: tdeg(r.current, r, env) })])]),
         E("div", "cw-big", "font-size:84px;margin-left:16px;opacity:" + (on ? 1 : 0.55), [tdeg(r.target, r, env)])]));
@@ -2733,7 +2735,10 @@
       // a name too long for the icon beside it (Bedroom) goes without the icon: the name is the point
       var tl1 = fitLab(root, iconName, p.name, W);
       if (!tl1.textContent) tl1 = fitWords(root, p.name, W, 25, 1, 650, "color:var(--sub)") || fitWords(root, p.name, W, 24, 2, 650, "color:var(--sub)") || tl1;
-      add(root, [tl1, E("div", "cw-grow"), sensorValue(root, t, W, 64)]);
+      // the name and the reading as one group in the middle; a Fahrenheit reading to the whole degree (OK shows it exactly)
+      root.style.justifyContent = "center";
+      if (/^-?[\d.]+°$/.test(t[0]) && sensorConv(0, p.s, env) === (p.s.unit === "°F" ? 0 : 32)) t = [Math.round(parseFloat(t[0])) + "°", ""];
+      add(root, [tl1, E("div", "", "height:" + px(b.h < 200 ? 4 : 14) + ";flex:none"), sensorValue(root, t, W, b.h < 200 ? 64 : 92)]);
     } else {
       root.setAttribute("data-ha-hist", p.entity);   // smarthome.js reads its last 24 hours
       if (b.h < 200) {
@@ -4233,7 +4238,7 @@
       weather: weather, wxIcon: wxIcon, wxWords: wxWords, shows: shows, showsFor: showsFor, music: music, photos: photos, people: people,
       appNode: appNode, appsFor: appsFor, appName: appName, appIcon: appIcon, demoImg: demoImg, bgImg: bgImg,
       sunToday: sunToday, sunTimes: sunTimes, moon: moon, tzTime: tzTime, tzAhead: tzAhead, CITY: CITY, DAYS: DAYS, MONTHS: MONTHS, longDate: longDate, clockParts: clockParts,
-      roomsOf: roomsOf, roomOn: roomOn, roomMode: roomMode, MODE_WORD: MODE_WORD, MODE_COL: MODE_COL, acTint: acTint, acCol: acCol, tdeg: tdeg, scenesOf: scenesOf,
+      roomsOf: roomsOf, ownRooms: ownRooms, roomOn: roomOn, roomMode: roomMode, MODE_WORD: MODE_WORD, MODE_COL: MODE_COL, acTint: acTint, acCol: acCol, tdeg: tdeg, scenesOf: scenesOf,
       airOf: airOf, aqiBand: aqiBand, airIn: airIn, surfOf: surfOf, surfUnits: surfUnits, waveIn: waveIn, windIn: windIn, moonSouth: moonSouth, wxHead: wxHead, uvLine: uvLine, surfPlace: surfPlace, pickedPlace: pickedPlace, compass: compass,
       // this widget's own settings and honest headings (WIDGET-SETTINGS-CONTRACT.md)
       setting: setting, tvSet: tvSet, devName: devName, webName: webName, feedFor: feedFor, unitF: unitF, roomUnit: roomUnit, tconv: tconv, sensorConv: sensorConv, Timer: Timer, mmss: mmss, ring: ring, dial: dial, dayIndex: dayIndex, clockAt: clockAt, hourAt: hourAt,

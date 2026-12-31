@@ -1,5 +1,6 @@
 // Guest mode hides the smart home, except a lights and switches tile that names its own devices (a guest's own
-// light and fan) and a sensor tile that names its own (the room's temperature). It shows only those, never the rest of the house, and its panel can stay open.
+// light and fan) and a sensor tile that names its own (the room's temperature), and a
+// thermostat tile that does. It shows only those, never the rest of the house, and its panel can stay open.
 // COUCHTV_PLAYWRIGHT=<folder with Playwright> node tests/test_guest_own_controls_browser.mjs
 import { createRequire } from "node:module";
 import http from "node:http";
@@ -27,6 +28,8 @@ const DESIGN = { v: 1, background: { colour: "#26303f" }, objects: [
   box("gone", "controls", 560, { switches: ["light.not_there"] }),
   box("all", "controls", 1040, {}),
   { id: "temp", type: "widget", kind: "sensor", x: 1520, y: 572, w: 280, h: 240, opts: { reading: "sensor.rain_today" } },
+  { id: "heat", type: "widget", kind: "aircon", x: 760, y: 60, w: 310, h: 170, opts: { entity: "climate.living_room" } },
+  { id: "heatall", type: "widget", kind: "aircon", x: 1100, y: 60, w: 310, h: 170, opts: {} },
   { id: "any", type: "widget", kind: "sensor", x: 1520, y: 300, w: 280, h: 240, opts: {} },
   { id: "cam", type: "widget", kind: "camera", x: 80, y: 60, w: 640, h: 420 }] };
 
@@ -56,6 +59,15 @@ for (const guest of [false, true]) {
   await page.waitForTimeout(900);
   const chips = await page.evaluate(() => window.CouchDetail.isOpen() ? document.querySelectorAll(".cwd-chip").length : -1);
   ok(chips === (guest ? 0 : 2), w + "its panel offers the other sensors only outside Guest mode, " + chips);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(700);
+  ok(/Living room/.test(await text("heat")), w + "the thermostat it names, " + await text("heat"));
+  ok(guest ? await text("heatall") === null : await text("heatall") !== null, w + "a thermostat tile that names none");
+  await page.evaluate(() => window.CouchDesign.nav.focus("heat"));
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(900);
+  const rooms = await page.evaluate(() => window.CouchDetail.isOpen() ? document.querySelectorAll(".cwd-room").length : -1);
+  ok(rooms === (guest ? 1 : 2), w + "its panel lists the other rooms only outside Guest mode, " + rooms);
   await page.keyboard.press("Escape");
   await page.waitForTimeout(700);
   await page.evaluate(() => { const s = window.CouchDesign.nav; for (let k = 0; k < 8 && s.current().id !== "own"; k++) s.move(k % 2 ? -1 : 0, k % 2 ? 0 : 1); });

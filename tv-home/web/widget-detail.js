@@ -598,7 +598,7 @@
     };
     var reread = function () {
       if (!S || demo || !S.api.ha) return;
-      S.api.ha("climate").then(function (res) { if (S && res && res.ok && res.rooms && res.rooms.length && !joinT) { rooms = res.rooms; draw(); } });
+      S.api.ha("climate").then(function (res) { var l = kit().ownRooms(env, o, (res && res.rooms) || []); if (S && res && res.ok && l.length && !joinT) { rooms = l; draw(); } });
     };
     var draw = function () {
       var keepName = S.stops[S.cur] && S.stops[S.cur].el.getAttribute("data-name");
