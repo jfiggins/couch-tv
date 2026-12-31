@@ -1,9 +1,10 @@
 // Send to TV, the TV's side: asks the bridge every few seconds which layout it should be showing
-// (designer/bridge_routes.py) and loads the page again when a new one was sent. Does nothing in the
+// (designer/bridge_routes.py) and loads the page again when a new one was sent. The same answer says when
+// the smart home devices were changed from a phone. Does nothing in the
 // designer's preview, in the copy the TV shows with the bridge off, or on a bridge without the add-on.
 (function () {
   "use strict";
-  var Q = location.search, EVERY = 4000, timer = 0;
+  var Q = location.search, EVERY = 4000, timer = 0, home;
   if (/[?&](offline|designer|mock)=/.test(Q) || !/^\/tv\//.test(location.pathname)) return;
   var have = String((window.COUCH_CONFIG && window.COUCH_CONFIG.design || {}).sent || ""), tv = (/[?&]tv=([a-z0-9-]+)/.exec(Q) || [])[1];
   // Apps changed with the remote win over the layout's (design.js, "couchtv.design.appedits"). When a sent
@@ -36,8 +37,11 @@
     x.open("GET", "/own/design?have=" + have + (tv ? "&tv=" + tv : "") + told());
     x.timeout = EVERY;
     x.onload = function () {
-      var sent;
-      try { sent = JSON.parse(x.responseText).sent; } catch (e) { clearInterval(timer); return; }   // no add-on here
+      var sent, r;
+      try { r = JSON.parse(x.responseText); sent = r.sent; } catch (e) { clearInterval(timer); return; }   // no add-on here
+      // Home Assistant was set up or changed from a phone: read the list again
+      if (home !== undefined && home !== r.home && window.smartHome) window.smartHome.phoneChanged();
+      home = r.home;
       if (!sent || sent === have || tried() === sent) return;   // one reload for each layout, never a loop
       tried(sent);
       location.reload();

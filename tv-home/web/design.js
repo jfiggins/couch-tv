@@ -1733,7 +1733,7 @@
     return String(r.state || "On").charAt(0).toUpperCase() + String(r.state || "on").slice(1).replace("_", " ") + to;
   }
   function haScenes() {
-    try { var i = JSON.parse(window.TVHA.info() || "{}"); return Array.isArray(i.scenes) ? i.scenes.map(function (s) { return s.name; }) : []; } catch (e) { return []; }
+    return window.smartHome.scenes().map(function (s) { return s.name; });
   }
   // demo readings: only in the designer with "Show demo readings" on (or a ?mock=1&demo=1 preview)
   var DEMO_ON = DEMO_PREVIEW;

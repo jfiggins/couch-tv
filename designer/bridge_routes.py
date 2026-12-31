@@ -120,7 +120,11 @@ def register(app, bridge):
             apps = remote_apps(request.query.get("apps"))
             if apps is not None:    # not said while the TV's page is still loading
                 docks[tv] = apps
-        return web.json_response({"sent": (config.TV_DESIGNS.get(tv) or {}).get("sent", "")}, headers=fresh)
+        try:
+            home = os.stat(os.path.join(config.DATA, "home-assistant.json")).st_mtime_ns    # when Home Assistant was last set up, nothing else
+        except OSError:
+            home = 0
+        return web.json_response({"sent": (config.TV_DESIGNS.get(tv) or {}).get("sent", ""), "home": str(home)}, headers=fresh)
 
     async def send(request):
         tv = bridge._current.get()

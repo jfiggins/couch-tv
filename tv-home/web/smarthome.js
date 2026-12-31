@@ -40,7 +40,15 @@
 
   // the launcher (Google TV, Android TV, Fire TV), or on a TV whose home a computer runs (Samsung, LG,
   // Hisense, Philips, TiVo OS, Panasonic) that computer's bridge (useBridge below): the same asks
-  function native() { return window.TVHA || BRIDGE || null; }
+  // Also on a Google TV or Android TV where nothing was set up on the TV itself (tvBlank): the phone page
+  // its QR code opens is the bridge's, so what was picked there is on the bridge.
+  function native() { return BRIDGE || window.TVHA || null; }
+  function tvBlank() {
+    try {
+      var i = JSON.parse(window.TVHA.info() || "{}") || {}, s = window.TVHA.setupStatus ? JSON.parse(window.TVHA.setupStatus() || "{}") || {} : {};
+      return !s.set && !i.energy && !i.doorbell && !["climate", "scenes", "controls", "cameras", "sensors", "speakers"].some(function (k) { return i[k] && i[k].length; });
+    } catch (e) { return false; }
+  }
   var DIRECT = null;   // { api, climate, controls }: see useDirect
   function info() {
     if (INFO) return INFO;
@@ -656,7 +664,7 @@
     if (window.CouchMatter) window.CouchMatter.use(api);   // Matter devices through the same server
     // the home computer learns this TV's room too (it answers Hue, AirTouch and, on a web TV, Home Assistant): a room set before it was there
     if (typeof api === "function" && !ROOM_API) { ROOM_API = api; if (ROOM_SIG) api("POST", "/api/ha/room", { room: ROOM }, 15000).then(function () {}, function () {}); }
-    if (window.TVHA) { useDirect(api); return; }
+    if (window.TVHA && !tvBlank()) { useDirect(api); return; }
     if (BRIDGE || typeof api !== "function") return;
     var post = function (path, body, id, cb) {
       api("POST", path, body, 20000).then(function (r) { cb(id, r && r.result && typeof r.result === "object" ? r.result : { ok: false }); }, function () { cb(id, { ok: false, error: "bridge" }); });
@@ -728,7 +736,7 @@
 
   window.smartHome = {
     // Hue or AirTouch was set up on the home computer from this TV: read its list again
-    rebridge: function (api) { if (window.TVHA) { DIRECT = null; reload(); useDirect(api); } else bridgeInfo(); },
+    rebridge: function (api) { if (window.TVHA && !BRIDGE) { DIRECT = null; reload(); useDirect(api); } else bridgeInfo(); },
     useBridge: useBridge, setup: setup, setupReply: setupReply, reload: reload,
     // the room the account gave this TV (app.js applyAccountRoom), and the rule, for the tests
     setRoom: setRoom, room: function () { return ROOM; }, roomAllows: roomAllows,
