@@ -139,9 +139,10 @@ def register(app, bridge):
             home = os.stat(os.path.join(config.DATA, "home-assistant.json")).st_mtime_ns    # when Home Assistant was last set up, nothing else
         except OSError:
             home = 0
-        # when guest mode was last changed on this TV, not whether it is on: this route is open
+        # when guest mode was last changed on this TV, not whether it is on, and a mark that changes with the sleep
+        # timer, not its time: this route is open
         return web.json_response({"sent": (config.TV_DESIGNS.get(tv) or {}).get("sent", ""), "home": str(home),
-                                  "guest": str(bridge.guest.state(tv)["updated_at"])}, headers=fresh)
+                                  "guest": str(bridge.guest.state(tv)["updated_at"]), "sleep": str(hash(bridge.sleep["ends"]))}, headers=fresh)
 
     async def send(request):
         tv = bridge._current.get()

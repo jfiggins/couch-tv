@@ -364,7 +364,7 @@
     "aircon", "scenes", "controls", "camera", "doorbell", "energy", "sensor", "battery", "pool",
     "bins", "people", "agenda", "note", "list",
     "card", "quote", "word", "news", "sports", "myteams", "stocks", "commute",
-    "welcome", "quick", "wifi", "guide", "screentime", "ask", "agent", "stack", "tvsettings", "vpn"];
+    "sleeptimer", "welcome", "quick", "wifi", "guide", "screentime", "ask", "agent", "stack", "tvsettings", "vpn"];
   // guest mode (/api/guest-mode): the widgets that show someone's own things or run the smart home are not drawn
   var GUEST_HIDES = ["keep", "keeprow", "upnext", "picks", "people", "agenda", "note", "list", "memory",
     "aircon", "scenes", "controls", "camera", "doorbell", "energy", "sensor", "battery", "pool", "speakers"];
@@ -384,7 +384,7 @@
   // (and, from 18 Nov 2026, every kind whose OK opens its detail layer, widget-detail.js: a clock opens
   // Timers, the weather the forecast, a photo the slideshow; a widget with nothing real to show opens
   // its setup record, so it is a stop too, decided when it is drawn)
-  var WACT = ["keep", "keeprow", "upnext", "picks", "app", "folder", "dock", "appgrid", "games", "nowplaying", "soundscape", "aircon", "scenes", "controls", "people", "quick", "stack",
+  var WACT = ["keep", "keeprow", "upnext", "picks", "app", "folder", "dock", "appgrid", "games", "nowplaying", "soundscape", "aircon", "scenes", "controls", "people", "quick", "sleeptimer", "stack",
     "clock", "tallclock", "glassclock", "analog", "flipclock", "wordclock", "timer", "solar", "worldclock", "date", "month", "agenda",
     "weather", "bigtemp", "hourly", "week", "rain", "uv", "sun", "moon", "air", "surf", "photo", "slideshow", "mosaic", "artframe",
     "camera", "doorbell", "card", "news", "sports", "memory", "speakers", "energy", "sensor", "battery", "pool", "note", "list", "stocks", "commute", "wifi", "guide", "screentime", "ask", "agent", "tvsettings", "vpn"];
@@ -479,7 +479,7 @@
     aircon: "entity others tint", scenes: "label", controls: "label controls cols", camera: "label", doorbell: "", energy: "", sensor: "label", battery: "low",
     bins: "label weekday alt anchor lid_a lid_b bin_a bin_b", people: "names", agenda: "label align days", note: "align byline", list: "label icon align done",
     card: "label text icon", quote: "text sub mood", word: "lang meaning", news: "feed label align count", sports: "label league team align games", myteams: "label teams", stocks: "label tickers align price", commute: "label arrive_h arrive_m buffer weekdays align",
-    welcome: "kicker text sub align source times", quick: "quick align", wifi: "align hidepass", guide: "align", screentime: "align appcount", ask: "label align keep", agent: "label align keep who", stack: "",
+    welcome: "kicker text sub align source times", quick: "quick align", sleeptimer: "label", wifi: "align hidepass", guide: "align", screentime: "align appcount", ask: "label align keep", agent: "label align keep who", stack: "",
     tvsettings: "words", vpn: "label apps"
   };
   // The smart home and music widgets: which of the TV's own Home Assistant things a widget shows,
@@ -2898,6 +2898,8 @@
       return { designer: DESIGNER,
         act: function (what, arg) { if (DESIGNER) { try { window.parent.postMessage({ type: "couchtv:open", name: String(arg || what) }, location.origin); } catch (x) {} return; } if (hooks.act) hooks.act(what, arg); },
         ha: hooks.ha && !DESIGNER ? function (a, e, v) { return hooks.ha(a, e, v); } : null,
+        // the sleep timer (own/sleeptimer.js): minutes, 0 for off
+        sleep: hooks.sleep && !DESIGNER ? function (m) { return hooks.sleep(m); } : null,
         // the Speakers layer's AirPlay group and the Pool layer's Connect 10 switches (lane C, app.js hooks)
         airplay: hooks.airplay && !DESIGNER ? function (a, b) { return hooks.airplay(a, b); } : null,
         pool: hooks.pool && !DESIGNER ? function (k, d, v) { return hooks.pool(k, d, v); } : null,
@@ -3523,7 +3525,7 @@
     tidyBox: function (kind, st) { return tidyBox(kind, JSON.parse(JSON.stringify(obj(st)))); },
     colour: function (c) { return colour(c); },
     imgOk: function (u) { return imgOk(u); },
-    dataChanged: function (what, key) { key = JSON.stringify(key === undefined ? DATA_V + 1 : key); if (DATA_KEYS[what] === key) return; DATA_KEYS[what] = key; DATA_V++; if (D && ON) objects(D); if (what === "music" && window.CouchDetail && window.CouchDetail.song) window.CouchDetail.song(wenv()); },
+    dataChanged: function (what, key) { key = JSON.stringify(key === undefined ? DATA_V + 1 : key); if (DATA_KEYS[what] === key) return; DATA_KEYS[what] = key; DATA_V++; if (D && ON) objects(D); if (what === "music" && window.CouchDetail && window.CouchDetail.song) window.CouchDetail.song(wenv()); if (what === "sleep" && window.CouchDetail && window.CouchDetail.again) window.CouchDetail.again("sleep", wenv()); },
     // a weather widget that needs the forecast is on the home: the TV asks Open-Meteo for it
     // which of these widget kinds are on the home (air and surf ask their own free services only then)
     wantsKinds: function (kinds) { var on = {}; if (D && ON) list(D.objects).forEach(function (o) { o = obj(o); if (o.type === "widget") [o].concat(list(o.items)).forEach(function (it) { if (kinds.indexOf(obj(it).kind) >= 0) on[obj(it).kind] = 1; }); }); return Object.keys(on); },

@@ -5265,17 +5265,25 @@
   }
   function setSleep(minutes) {
     closeMenu();
+    applySleep(minutes).then(function (r) { if (!r.ok) note(r.error); });
+  }
+  // the buttons, the bedtime dim and a design's Sleep timer tile, after the timer changed
+  function sleepChanged() {
+    renderQuick();
+    refreshBedtimeDim();
+    if (typeof CouchDesign !== "undefined" && CouchDesign.dataChanged) CouchDesign.dataChanged("sleep", sleepEnds);
+  }
+  function applySleep(minutes) {
     if (OFFLINE && TV && TV.setSleepTimer) {   // no bridge: the launcher keeps the timer itself; with one, the bridge does
       try { TV.setSleepTimer(minutes); } catch (e) {}
     }
+    var before = sleepEnds;
     sleepEnds = minutes ? Date.now() + minutes * 60000 : null;   // show it straight away
-    renderQuick();
-    refreshBedtimeDim();
-    if (!OFFLINE) {
-      api("POST", "/api/sleep", { minutes: minutes })
-        .then(function (j) { if (j.ends !== undefined) sleepEnds = j.ends ? Date.parse(j.ends) : null; renderQuick(); refreshBedtimeDim(); })
-        .catch(function (e) { note(tBridge(e.key, e.vars, e.message)); refreshQuick(); });
-    }
+    sleepChanged();
+    if (OFFLINE) return Promise.resolve({ ok: !minutes || nativeSleep(), error: t("quick_needs_bridge") });
+    return api("POST", "/api/sleep", { minutes: minutes })
+      .then(function (j) { if (j.ends !== undefined) sleepEnds = j.ends ? Date.parse(j.ends) : null; sleepChanged(); return { ok: true }; })
+      .catch(function (e) { sleepEnds = before; sleepChanged(); refreshQuick(); return { ok: false, error: tBridge(e.key, e.vars, e.message) }; });
   }
   function togglePicture() {
     if (!picCanSet) { note(t("pic_not_ready")); return; }
@@ -5666,10 +5674,11 @@
       note(tBridge(e.key, e.vars, e.message) || t("headphones_not_found"));
     });
   }
+  function readSleep() { return api("GET", "/api/sleep").then(function (j) { sleepEnds = j.ends ? Date.parse(j.ends) : null; }, function () {}); }
   function refreshQuick() {
     var jobs = [];
-    if (QUICK.indexOf("sleep") >= 0) {
-      jobs.push(api("GET", "/api/sleep").then(function (j) { sleepEnds = j.ends ? Date.parse(j.ends) : null; }, function () {}));
+    if (QUICK.indexOf("sleep") >= 0 || (typeof CouchDesign !== "undefined" && CouchDesign.wantsKinds && CouchDesign.wantsKinds(["sleeptimer"]).length)) {
+      jobs.push(readSleep());
     }
     if (QUICK.indexOf("picture") >= 0) {
       jobs.push(api("GET", "/api/picture").then(function (j) {
@@ -5683,7 +5692,7 @@
         btShown = j.supported === true;
       }, function () { btShown = false; }));
     }
-    return Promise.all(jobs).then(renderQuick);
+    return Promise.all(jobs).then(sleepChanged);
   }
 
   // ---------------- Keep watching ----------------
@@ -13131,6 +13140,8 @@
     scene: function (pick) { return phoneScene(pick); },
     // guest mode was changed on the phone (own/live.js): private things go at once, whatever is open
     guestMode: function () { return guestModeSync().then(function () { if (TUNE && !tuneCan()) tuneClose(); refreshAt = 0; return refresh(); }); },
+    // the sleep timer was set or changed on the phone (own/live.js)
+    sleepTimer: function () { return OFFLINE ? Promise.resolve() : readSleep().then(sleepChanged); },
     // the launcher's file picker has copied the chosen photos into its own storage (Home settings)
     photosAdded: function (names) { photosAdded(names); },
     accountPhotoFetched: function (id, ok) { accountPhotoFetched(String(id), ok === true); },
@@ -14044,6 +14055,7 @@
           previewPhotos: Array.isArray(window.COUCH_PREVIEW_PHOTOS) ? window.COUCH_PREVIEW_PHOTOS : undefined,
           // with the account's photo (Your home) when there is one: drawn on this TV only
           people: NOBODY ? [] : PEOPLE.map(function (p) { var o = { id: p.id, name: p.name }, ph = photoOfPerson(p); if (ph) o.photo = ph; return o; }), who: who, quick: quickVisible(), quickCan: QUICK_ALL.filter(quickCan), cards: CARDS.slice(0, 8), iconUrl: iconUrl,
+          sleep: { ends: minutesLeft() ? sleepEnds : null },   // the Sleep timer tile (own/sleeptimer.js)
           // no bridge at all (option A, or the standalone home): widgets that need one say so
           bridge: !OFFLINE,
           // with no bridge, what this TV reads by itself (lane D, 28 Nov 2026): Android's Watch Next for Keep watching, Up next and
@@ -14065,6 +14077,7 @@
           wset: wsData(), unit: WX_F ? "f" : "c", wxAt: WX_SHOW && data.weather && data.weather.at ? data.weather.at : {}, wxBy: wxForData(),
           commuteBy: commuteByData(), country: homeCountry() };
       },
+      sleep: function (minutes) { touched = true; return applySleep(minutes); },
       // the Speakers layer's AirPlay group, through the home computer (bridge/airplay.py)
       airplay: function (action, body) {
         if (OFFLINE) return Promise.resolve({ ok: false, error: "off" });

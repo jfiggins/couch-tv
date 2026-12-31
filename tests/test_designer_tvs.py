@@ -33,8 +33,8 @@ class DesignerTvs(AioHTTPTestCase):
         d = tempfile.mkdtemp()
         self.lounge, self.on_tv = os.path.join(d, "lounge.json"), os.path.join(d, "layouts")
         # off, so a send does not wait for a TV to answer; the bedroom is at this computer's own address
-        tvs = {"lounge": SimpleNamespace(name="Lounge", ip="192.0.2.1", fallback_ip="192.0.2.1", is_on=False),
-               "bedroom": SimpleNamespace(name="Bedroom", ip="127.0.0.1", fallback_ip="127.0.0.1", is_on=False)}
+        tvs = {"lounge": SimpleNamespace(name="Lounge", ip="192.0.2.1", fallback_ip="192.0.2.1", is_on=False, state={"sleep": {"ends": None, "handle": None}}),
+               "bedroom": SimpleNamespace(name="Bedroom", ip="127.0.0.1", fallback_ip="127.0.0.1", is_on=False, state={"sleep": {"ends": None, "handle": None}})}
         for p in (patch.object(server, "TVS", tvs), patch.object(server, "DEFAULT_TV", "lounge"), patch.object(config, "DEFAULT_TV", "lounge"),
                   patch.object(config, "PAIRING_KEY", ""), patch.object(config, "TV_DESIGNS", {}), patch.dict(config.CONFIG, tv_designs={"lounge": self.lounge}),
                   patch.object(bridge_routes, "ON_TV", self.on_tv), patch.object(bridge_routes, "SAVED", os.path.join(d, "saved"))):
@@ -50,6 +50,18 @@ class DesignerTvs(AioHTTPTestCase):
     async def kind(self, q="", client=None):
         d = (await (await (client or self.client).get("/api/own/design" + q)).json())["design"]
         return d and d["objects"][0]["kind"]
+
+    async def test_the_sleep_timer_tells_only_that_tv_and_never_when(self):
+        async def mark(tv):
+            text = await (await self.client.get("/own/design?tv=" + tv)).text()
+            self.assertNotIn("2099", text)
+            return json.loads(text)["sleep"]
+        lounge, bedroom = await mark("lounge"), await mark("bedroom")
+        server.TVS["bedroom"].state["sleep"]["ends"] = "2099-01-01T22:30:00-05:00"
+        self.assertEqual(await mark("lounge"), lounge)
+        changed = await mark("bedroom")
+        self.assertNotEqual(changed, bedroom)
+        self.assertEqual(await mark("bedroom"), changed)
 
     async def test_guest_mode_tells_only_that_tv(self):
         with patch.object(server.guest, "GUEST_FILE", os.path.join(tempfile.mkdtemp(), "guest-mode.json")):

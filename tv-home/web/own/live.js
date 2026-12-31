@@ -1,10 +1,10 @@
 // Send to TV, the TV's side: asks the bridge every few seconds which layout it should be showing
 // (designer/bridge_routes.py) and loads the page again when a new one was sent. The same answer says when
-// the smart home devices or this TV's guest mode were changed from a phone. Does nothing in the
+// the smart home devices, this TV's guest mode or its sleep timer were changed from a phone. Does nothing in the
 // designer's preview, in the copy the TV shows with the bridge off, or on a bridge without the add-on.
 (function () {
   "use strict";
-  var Q = location.search, EVERY = 4000, timer = 0, home, guest;
+  var Q = location.search, EVERY = 4000, timer = 0, home, guest, sleep;
   if (/[?&](offline|designer|mock)=/.test(Q) || !/^\/tv\//.test(location.pathname)) return;
   var have = String((window.COUCH_CONFIG && window.COUCH_CONFIG.design || {}).sent || ""), tv = (/[?&]tv=([a-z0-9-]+)/.exec(Q) || [])[1];
   // Apps changed with the remote win over the layout's (design.js, "couchtv.design.appedits"). When a sent
@@ -45,6 +45,9 @@
       // guest mode was switched on or off for this TV from a phone
       if (guest !== undefined && guest !== r.guest && window.tv && window.tv.guestMode) window.tv.guestMode();
       guest = r.guest;
+      // the sleep timer was set, changed or ran out
+      if (sleep !== undefined && sleep !== r.sleep && window.tv && window.tv.sleepTimer) window.tv.sleepTimer();
+      sleep = r.sleep;
       if (!sent || sent === have || tried() === sent) return;   // one reload for each layout, never a loop
       tried(sent);
       location.reload();

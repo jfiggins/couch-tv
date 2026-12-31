@@ -1302,17 +1302,27 @@
     layerOf: function (kind) { return LAYER[kind] || null; },
     map: function () { return JSON.parse(JSON.stringify(LAYER)); },
     title: function (name) { return TITLE[name] || ""; },
+    // a layer drawn by its own file (own/sleeptimer.js): draw(o, env, parts) adds to parts.body and returns the stop to start on
+    define: function (kind, name, title, draw) {
+      LAYER[kind] = name; TITLE[name] = title;
+      B[name] = function (o, env) {
+        var mine = S;
+        S.start = draw(o, env, { body: S.body, api: S.api, head: head, stop: F, studio: designerSays, tick: function (fn) { S.tick = fn; fn(); },
+          msg: function (t) { if (S === mine) msg(t); }, close: function () { if (S === mine) close(); } }) || 0;
+      };
+    },
     open: open, close: function (now) { return close(now); }, isOpen: function () { return !!S; },
     current: function () { return S ? { name: S.name, kind: S.o.kind, stops: S.stops.length, focus: S.cur, focusName: S.stops[S.cur] ? S.stops[S.cur].el.getAttribute("data-name") : "" } : null; },
     keydown: keydown, keyup: keyup,
     // the song changed, paused or got its cover: an open player is drawn again, the same button in focus
-    song: function (env) {
-      if (!S || S.name !== "player") return;
+    song: function (env) { this.again("player", env); },
+    again: function (name, env) {
+      if (!S || S.name !== name) return;
       var bg = S.panel.querySelector(".cwd-artbg"), at = S.cur;
       if (bg) S.panel.removeChild(bg);
       while (S.body.firstChild) S.body.removeChild(S.body.firstChild);
       S.stops = []; S.tick = null; S.lastMove = null; S.env = env;
-      B.player(S.o, env);
+      B[name](S.o, env);
       S.cur = clamp(at, 0, Math.max(0, S.stops.length - 1));
       paint();
       // the widget behind was drawn again too: hidden while its layer is open, as open() does

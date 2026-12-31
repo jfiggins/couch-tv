@@ -14,7 +14,7 @@
     ["Home Assistant", [["controls", "Lights and switches", 560, 440], ["scenes", "Scenes", 560, 300], ["aircon", "Thermostat", 360, 360], ["camera", "Camera", 560, 320], ["doorbell", "Doorbell", 560, 320], ["sensor", "Sensor", 300, 200], ["energy", "Energy", 480, 300]]],
     ["Sports", [["myteams", "My teams", 620, 460]]],
     ["Weather", [["weather", "Weather", 380, 240], ["hourly", "Next few hours", 760, 240], ["week", "Next 7 days", 760, 300]]],
-    ["Time", [["clock", "Clock", 560, 200], ["analog", "Analog clock", 320, 320], ["date", "Date", 480, 120], ["month", "Month", 420, 380], ["countdown", "Countdown", 360, 240], ["agenda", "Calendar", 480, 400]]],
+    ["Time", [["clock", "Clock", 560, 200], ["analog", "Analog clock", 320, 320], ["date", "Date", 480, 120], ["month", "Month", 420, 380], ["countdown", "Countdown", 360, 240], ["sleeptimer", "Sleep timer", 360, 240], ["agenda", "Calendar", 480, 400]]],
     ["Photos and more", [["slideshow", "Slideshow", 720, 405], ["nowplaying", "Now playing", 560, 220], ["stocks", "Stocks", 480, 360], ["note", "Family note", 400, 260], ["card", "Text card", 400, 200]]]
   ];
   const NAMES = {}; PALETTE.forEach(g => g[1].forEach(k => { NAMES[k[0]] = k[1]; }));
