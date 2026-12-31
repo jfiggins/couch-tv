@@ -24,20 +24,36 @@ class GuestModeRules(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_toggle_and_apps(self):
-        self.assertFalse(guest.state()["enabled"])
-        st = guest.set_state(enabled=True, guest_apps=["netflix", "com.google.android.youtube.tv", "com.android.tv.settings"])
+        self.assertFalse(guest.state("lounge")["enabled"])
+        st = guest.set_state("lounge", enabled=True, guest_apps=["netflix", "com.google.android.youtube.tv", "com.android.tv.settings"])
         self.assertTrue(st["enabled"])
         self.assertIn("com.google.android.youtube.tv", st["apps"])
         self.assertNotIn("com.android.tv.settings", st["apps"])
-        st2 = guest.set_state(enabled=False)
+        st2 = guest.set_state("lounge", enabled=False)
         self.assertFalse(st2["enabled"])
         self.assertEqual(st2["apps"], st["apps"])
 
     def test_invalid_payloads(self):
         with self.assertRaises(ValueError):
-            guest.set_state(enabled="yes")
+            guest.set_state("lounge", enabled="yes")
         with self.assertRaises(ValueError):
-            guest.set_state(guest_apps="netflix")
+            guest.set_state("lounge", guest_apps="netflix")
+
+    def test_each_tv_has_its_own(self):
+        guest.set_state("spare", enabled=True, guest_apps=["youtube"])
+        self.assertTrue(guest.state("spare")["enabled"])
+        self.assertEqual(guest.state("lounge"), {"enabled": False, "apps": [], "updated_at": 0})
+        guest.set_state("lounge", enabled=False)
+        self.assertTrue(guest.state("spare")["enabled"])
+
+    def test_a_file_from_before_it_was_per_tv(self):
+        # it was on for every TV: each stays on until it is switched off there
+        with open(guest.GUEST_FILE, "w", encoding="utf-8") as f:
+            f.write('{"enabled": true, "apps": ["com.netflix.ninja"], "updated_at": 5}')
+        self.assertEqual(guest.state("spare"), {"enabled": True, "apps": ["com.netflix.ninja"], "updated_at": 5})
+        st = guest.set_state("lounge", enabled=False)
+        self.assertEqual((st["enabled"], st["apps"]), (False, ["com.netflix.ninja"]))
+        self.assertTrue(guest.state("spare")["enabled"])
 
 
 class GuestModeHttp(AioHTTPTestCase):
@@ -65,6 +81,23 @@ class GuestModeHttp(AioHTTPTestCase):
             j = await r.json()
             self.assertTrue(j["enabled"])
             r = await self.client.post("/api/guest-mode", json={"enabled": "nope"})
+            self.assertEqual(r.status, 400)
+
+    async def test_the_tv_asked_for(self):
+        tvs = {server.DEFAULT_TV: server.TVS[server.DEFAULT_TV], "spare": server.TVS[server.DEFAULT_TV]}
+        pushed = []
+        with patch.object(config, "PAIRING_KEY", ""), patch.object(server, "TVS", tvs), \
+                patch.object(server, "push_now", lambda: pushed.append(server._current.get())):
+            async def on(q=""):
+                return (await (await self.client.get("/api/guest-mode" + q)).json())["enabled"]
+            r = await self.client.post("/api/guest-mode", json={"enabled": True, "tv": "spare"})
+            self.assertEqual(r.status, 200)
+            self.assertEqual([await on("?tv=spare"), await on()], [True, False])
+            self.assertEqual(pushed, ["spare"])
+            await self.client.post("/api/guest-mode", json={"enabled": True})   # no TV named: the default one
+            await self.client.post("/api/guest-mode", json={"enabled": False, "tv": "spare"})
+            self.assertEqual([await on("?tv=spare"), await on()], [False, True])
+            r = await self.client.post("/api/guest-mode", json={"enabled": True, "tv": "nowhere"})
             self.assertEqual(r.status, 400)
 
 

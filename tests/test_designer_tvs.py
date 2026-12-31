@@ -51,6 +51,15 @@ class DesignerTvs(AioHTTPTestCase):
         d = (await (await (client or self.client).get("/api/own/design" + q)).json())["design"]
         return d and d["objects"][0]["kind"]
 
+    async def test_guest_mode_tells_only_that_tv(self):
+        with patch.object(server.guest, "GUEST_FILE", os.path.join(tempfile.mkdtemp(), "guest-mode.json")):
+            async def stamp(tv):
+                return (await (await self.client.get("/own/design?tv=" + tv)).json())["guest"]
+            self.assertEqual([await stamp("lounge"), await stamp("bedroom")], ["0", "0"])
+            server.guest.set_state("bedroom", enabled=True)
+            self.assertEqual(await stamp("lounge"), "0")
+            self.assertNotEqual(await stamp("bedroom"), "0")
+
     async def test_each_tv_keeps_its_own(self):
         await self.put("clock")
         self.assertEqual(await self.kind(), "clock")

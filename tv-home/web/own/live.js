@@ -1,10 +1,10 @@
 // Send to TV, the TV's side: asks the bridge every few seconds which layout it should be showing
 // (designer/bridge_routes.py) and loads the page again when a new one was sent. The same answer says when
-// the smart home devices were changed from a phone. Does nothing in the
+// the smart home devices or this TV's guest mode were changed from a phone. Does nothing in the
 // designer's preview, in the copy the TV shows with the bridge off, or on a bridge without the add-on.
 (function () {
   "use strict";
-  var Q = location.search, EVERY = 4000, timer = 0, home;
+  var Q = location.search, EVERY = 4000, timer = 0, home, guest;
   if (/[?&](offline|designer|mock)=/.test(Q) || !/^\/tv\//.test(location.pathname)) return;
   var have = String((window.COUCH_CONFIG && window.COUCH_CONFIG.design || {}).sent || ""), tv = (/[?&]tv=([a-z0-9-]+)/.exec(Q) || [])[1];
   // Apps changed with the remote win over the layout's (design.js, "couchtv.design.appedits"). When a sent
@@ -42,6 +42,9 @@
       // Home Assistant was set up or changed from a phone: read the list again
       if (home !== undefined && home !== r.home && window.smartHome) window.smartHome.phoneChanged();
       home = r.home;
+      // guest mode was switched on or off for this TV from a phone
+      if (guest !== undefined && guest !== r.guest && window.tv && window.tv.guestMode) window.tv.guestMode();
+      guest = r.guest;
       if (!sent || sent === have || tried() === sent) return;   // one reload for each layout, never a loop
       tried(sent);
       location.reload();

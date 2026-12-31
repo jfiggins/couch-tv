@@ -2146,19 +2146,18 @@ async def kids_list():
 
 
 async def h_guest_mode_get(request):
-    """Current Guest Mode state (never mutates personal profiles)."""
-    return ok(**guest.state())
+    """This TV's Guest Mode state (never mutates personal profiles)."""
+    return ok(**guest.state(_current.get()))
 
 
 async def h_guest_mode_set(request):
-    """Toggle Guest Mode or update the guest app row: {enabled?: bool, apps?: [...]}."""
+    """Toggle Guest Mode on this TV or update its guest app row: {enabled?: bool, apps?: [...]}."""
     data = await body(request)
     try:
-        st = guest.set_state(enabled=data.get("enabled"), guest_apps=data.get("apps"))
+        st = guest.set_state(_current.get(), enabled=data.get("enabled"), guest_apps=data.get("apps"))
     except ValueError as e:
         raise ApiError(400, str(e))
-    for tv_id in TVS:
-        with_tv(tv_id, push_now)
+    push_now()
     return ok(**st)
 
 

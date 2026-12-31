@@ -12512,6 +12512,7 @@
       try { localStorage.setItem(GUEST_KEY, JSON.stringify(next)); } catch (e) {}
       document.documentElement.classList.toggle("guest-mode-on", GUEST_MODE.enabled);
       if (changed && typeof CouchDesign !== "undefined" && CouchDesign.dataChanged) {
+        CouchDesign.dataChanged("guest", GUEST_MODE.enabled);   // the layout's private tiles go, or come back
         CouchDesign.dataChanged("shows", GUEST_MODE.enabled ? [who, []] : null);
         CouchDesign.dataChanged("agenda", GUEST_MODE.enabled ? [] : null);
       }
@@ -13128,6 +13129,8 @@
     // (and a design's video background lets go of the TV's decoder, which the app may need)
     pause: function () { if (zone === "makeit") makeitClose(); tuneStop(); tuneClose(); saveFocusNow(); PAGE_PAUSED = true; musicPopClose(); pauseVideo(); designVideo("away", true); inboxAway(); },
     scene: function (pick) { return phoneScene(pick); },
+    // guest mode was changed on the phone (own/live.js): private things go at once, whatever is open
+    guestMode: function () { return guestModeSync().then(function () { if (TUNE && !tuneCan()) tuneClose(); refreshAt = 0; return refresh(); }); },
     // the launcher's file picker has copied the chosen photos into its own storage (Home settings)
     photosAdded: function (names) { photosAdded(names); },
     accountPhotoFetched: function (id, ok) { accountPhotoFetched(String(id), ok === true); },
@@ -14018,6 +14021,7 @@
       videoEnv: function () { var ps = false; try { ps = !!(TV && TV.powerSave && TV.powerSave()); } catch (e) {} return { lighter: LIGHTER, powerSave: ps }; },
       clock: function () { glassShown = ""; clock(); musicPopNewPhoto(); },
       apps: function () { renderGrid(); },
+      guest: function () { return guestModeOn(); },
       row: function () { applySpotifyAlign(); },
       clock24: function () { return CLOCK24; },
       night: NIGHT,

@@ -136,6 +136,9 @@ export const api = {
   // kids mode: the shelves, and changes to them with the parent PIN (bridge/API.md)
   kids: () => call('GET', '/api/kids', null, 20000),
   kidsChange: (body) => call('POST', '/api/kids', body, 20000),
+  // guest mode on this TV: hides personal rows and the smart home (bridge/API.md, /api/guest-mode)
+  guestMode: () => call('GET', '/api/guest-mode'),
+  setGuestMode: (enabled) => call('POST', '/api/guest-mode', { enabled }),
   // the guest's name for the TV's Welcome widget (bridge/API.md, /api/guest)
   guest: () => call('GET', '/api/guest', null, 15000),
   setGuest: (name) => call('POST', '/api/guest', { name }, 15000),

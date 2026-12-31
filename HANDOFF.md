@@ -32,6 +32,7 @@ Everything below is committed, pushed and running on the owner's server and TV.
 | **Now playing tile**: options `idle: "hide"` and `from: "spotify"`, no progress bar when the length is unknown, a music note when there is no cover | `tv-home/web/widgets.js`, `design.js` |
 | **Full player**: its buttons reach the music app, and it redraws when the song changes | `mediaKey` in `design.js`, `CouchDetail.song` in `widget-detail.js` |
 | **Guard for web names**: opened through a reverse proxy, the bridge shows only the app shell until the password is typed | `designer/away.py` |
+| **Guest mode for one TV**: a switch in the phone app's TV sheet, for the TV picked there. It also hides the private and smart home tiles of a layout, and the TV follows within about 4 s. Before this it was one switch for every TV, with no button | `bridge/guest.py`, `GUEST_HIDES` in `design.js`, `own/live.js`, `Sheets.jsx` |
 | Small ones: US dates, frosted tile limit 7 instead of 6, the default TV gets its own layout | `i18n.js`, `design.js`, `bridge/config.py` |
 
 To see the whole difference: `git diff fb33ce7d my-tv`.
@@ -78,6 +79,7 @@ were throwaway scripts and **are not in this repo**.
 
 ## Not checked yet
 
+- Guest mode on a real TV. It was only checked with made-up TVs and a browser on a PC.
 - Two real TVs in the designer. It was only checked with made-up TVs and a browser on a PC.
 - Next, previous and volume in the full player, on the real TV.
 - The full player redrawing when the song changes, and the music note, on the real TV.

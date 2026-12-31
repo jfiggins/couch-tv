@@ -417,6 +417,42 @@ export const TypeSheet = forwardRef(function TypeSheet({ open, onClose, onText, 
   );
 });
 
+// Guest mode for the TV picked above: its home hides Keep watching, the people, the family's own tiles
+// and the smart home. Not shown where the bridge has no guest mode (the on-TV app).
+function GuestMode({ open, tvId, tvName }) {
+  const [on, setOn] = useState(null);   // null: not known yet
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  const shown = useRef(tvId);           // an answer for the TV picked before this one is dropped
+  shown.current = tvId;
+  useEffect(() => {
+    setOn(null); setMsg(''); setBusy(false);
+    if (!open) return undefined;
+    let gone = false;
+    api.guestMode().then((j) => { if (!gone && typeof j.enabled === 'boolean') setOn(j.enabled); }).catch(() => {});
+    return () => { gone = true; };
+  }, [open, tvId]);
+  if (on === null) return null;
+  const toggle = () => {
+    const id = tvId;
+    tick(); setBusy(true); setMsg('');
+    api.setGuestMode(!on).then((j) => { if (shown.current === id) setOn(j.enabled); })
+      .catch((e) => { if (shown.current === id) setMsg(tBridge(e.key, e.vars, e.message)); })
+      .finally(() => { if (shown.current === id) setBusy(false); });
+  };
+  return (
+    <section className="more-block guest-mode-block">
+      <h3><Ic.Lock size={16} /> {t('guest_mode')}</h3>
+      <div className="chips-row">
+        <button role="switch" aria-checked={on} disabled={busy} className={`chip glass ${on ? 'on' : ''}`} onClick={toggle}>
+          {t(on ? 'guest_mode_on' : 'guest_mode_off', { tv: tvName || t('tv') })}
+        </button>
+      </div>
+      <p className="note" role="status">{msg || t('guest_mode_note')}</p>
+    </section>
+  );
+}
+
 // The guest's name for the TV's Welcome widget: typed here, shown on the TV at once (no computer needed
 // with the on-TV app). Empty shows just Welcome.
 function GuestName({ open }) {
@@ -610,6 +646,8 @@ export const MoreSheet = forwardRef(function MoreSheet({ open, onClose, sleepEnd
         </div>
         <p className="note">{sleepError || (endsAt ? t('turns_off_at', { time: endsAt.toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' }), n: left }) : t('sleep_note'))}</p>
       </section>
+
+      <GuestMode open={open} tvId={tvId} tvName={tvs?.find((tv) => tv.id === tvId)?.name} />
 
       <section className="more-block">
         <h3><Ic.Keyboard size={16} /> {t('type_on_tv')}</h3>

@@ -213,6 +213,13 @@ anything is changed the list lives in `data/people.json` and wins from then on.
 `who` back to `null`. Their watch history stays. Every change is pushed on the events stream (`now`)
 so open front ends can re-read the list.
 
+### Guest mode: `GET /api/guest-mode` and `POST /api/guest-mode`
+One TV's guest mode (`tv` picks it, else the default TV): `{"enabled": true, "apps": [], "updated_at": ms}`.
+`POST {"enabled": true}` switches it, `{"apps": ["netflix"]}` limits that TV's app row (up to 12; empty is
+every app). While it is on, that TV's home hides Keep watching, the people, the note, lists, agenda and
+memories, and the smart home, in a layout too. It changes no profile and signs nothing out. The phone
+remote has the switch under TV, **Guest mode**. Kept in `data/guest-mode.json`.
+
 ### Kids mode: `GET /api/kids` and `POST /api/kids`
 The kids profiles (people with `kids_mode`, docs/CONFIG.md "Kids mode"), each with its shelf (posters
 filled from JustWatch), its allowed apps and its PIN's salted hash (`pin_hash`, `pin_salt`,

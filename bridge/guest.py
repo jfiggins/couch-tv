@@ -2,13 +2,16 @@
 
 When enabled, the TV home (tv-home/web/app.js) hides personal rows (Keep watching, people
 switcher, personal notes/lists/memories), the smart home tile and dialog, and the household
-agenda, while optionally limiting the app row to `apps`.
+agenda, while optionally limiting the app row to `apps`. Each TV has its own: turning it on in the
+guest room leaves the lounge as it was.
 
 This is separate from the existing guest stays feature (/api/guest, data/guest.<tv>.json,
 and stayView() in app.js), which stores a booked guest's name and calendar stay dates for the
 Welcome widget. Guest mode never modifies config.json, people.json, kids.json, or any booking.
 
-Stored in data/guest-mode.json so it never collides with data/guest.<tv>.json.
+Stored in data/guest-mode.json ({"tvs": {"<tv id>": {enabled, apps, updated_at}}}) so it never
+collides with data/guest.<tv>.json. A file from before it was per TV has one state for every TV: each
+TV keeps that one until it is changed there, so nothing private shows again by itself.
 """
 import json
 import os
@@ -58,9 +61,16 @@ def clean_apps(items):
     return out
 
 
-def state():
-    """Current guest mode state: {enabled, apps, updated_at}."""
-    d = _read()
+def _of(data, tv_id):
+    """What the file says for this TV: its own state, else the one for every TV from an older file."""
+    tvs = data.get("tvs")
+    mine = tvs.get(tv_id) if isinstance(tvs, dict) else None
+    return mine if isinstance(mine, dict) else {k: data[k] for k in ("enabled", "apps", "updated_at") if k in data}
+
+
+def state(tv_id):
+    """This TV's guest mode state: {enabled, apps, updated_at}."""
+    d = _of(_read(), tv_id)
     return {
         "enabled": bool(d.get("enabled", False)),
         "apps": clean_apps(d.get("apps")),
@@ -68,9 +78,10 @@ def state():
     }
 
 
-def set_state(enabled=None, guest_apps=None):
-    """Update guest mode without touching any personal profile or config."""
-    d = _read()
+def set_state(tv_id, enabled=None, guest_apps=None):
+    """Update guest mode on one TV without touching any personal profile or config."""
+    data = _read()
+    d = dict(_of(data, tv_id))
     if enabled is not None:
         if not isinstance(enabled, bool):
             raise ValueError("enabled must be true or false")
@@ -80,8 +91,11 @@ def set_state(enabled=None, guest_apps=None):
             raise ValueError("apps must be a list of app ids or package names")
         d["apps"] = clean_apps(guest_apps)
     d["updated_at"] = int(time.time() * 1000)
-    _write(d)
-    return state()
+    if not isinstance(data.get("tvs"), dict):
+        data["tvs"] = {}
+    data["tvs"][tv_id] = d
+    _write(data)
+    return state(tv_id)
 
 
 def clear():

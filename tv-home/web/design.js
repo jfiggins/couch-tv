@@ -365,6 +365,15 @@
     "bins", "people", "agenda", "note", "list",
     "card", "quote", "word", "news", "sports", "myteams", "stocks", "commute",
     "welcome", "quick", "wifi", "guide", "screentime", "ask", "agent", "stack", "tvsettings", "vpn"];
+  // guest mode (/api/guest-mode): the widgets that show someone's own things or run the smart home are not drawn
+  var GUEST_HIDES = ["keep", "keeprow", "upnext", "picks", "people", "agenda", "note", "list", "memory",
+    "aircon", "scenes", "controls", "camera", "doorbell", "energy", "sensor", "battery", "pool", "speakers"];
+  // a stack goes when any of its widgets would (its other widgets keep their settings by their place in it)
+  function guestHides(o) {
+    if (o.type === "smart") return true;
+    if (o.type === "group") return list(o.controls).some(function (c) { return !obj(c).app; });
+    return o.type === "widget" && (GUEST_HIDES.indexOf(o.kind) >= 0 || (o.kind === "stack" && list(o.items).some(function (it) { return GUEST_HIDES.indexOf(obj(it).kind) >= 0; })));
+  }
   // which panel each kind has when its style does not say (glass, solid, colour, paper, none)
   var WPANEL = { clock: "none", tallclock: "none", glassclock: "none", flipclock: "none", date: "none", welcome: "none", quote: "none", quick: "none",
     photo: "none", slideshow: "none", mosaic: "none", artframe: "none", memory: "none", keep: "none", keeprow: "none", upnext: "none", picks: "none",
@@ -1850,7 +1859,8 @@
 
   function weatherKey() { var w = document.querySelector("#date .wx"); return w ? w.textContent : ""; }
   function objects(d) {
-    var objs = list(d.objects).slice(0, 80);
+    var objs = list(d.objects).slice(0, 80), guest = !DESIGNER && !!(hooks.guest && hooks.guest());
+    if (guest && window.CouchDetail && window.CouchDetail.isOpen()) window.CouchDetail.close(true);   // it may be one of theirs
     ["back", "front"].forEach(function (side) {
       if (!layers[side]) {
         layers[side] = document.createElement("div");
@@ -1860,7 +1870,7 @@
         document.body.appendChild(layers[side]);
       }
       layers[side].style.transform = "scale(" + innerWidth / 1920 + ")";
-      var mine = objs.filter(function (o) { return (o.layer === "back" ? "back" : "front") === side && idOk(o.id); });
+      var mine = objs.filter(function (o) { return (o.layer === "back" ? "back" : "front") === side && idOk(o.id) && !(guest && guestHides(o)); });
       // drawn again only when something it shows has changed (the clock's minute, the weather, live rooms)
       var sig = JSON.stringify([mine, DEMO_ON, LIVE.rooms, weatherKey(), timeText({}), DATA_V, D && D.look, EDITS, (function (g) { return g.where + g.id + g.icon; })(gearPlan())]);   // the Settings button's tile in a dock or Quick buttons
       if (layers[side].getAttribute("data-sig") === sig) return;
