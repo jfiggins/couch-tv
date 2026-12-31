@@ -7,6 +7,7 @@
   let design = { v: 1, objects: [] }, name = "", sel = null, ready = false, seq = 0, scale = 1, dirty = false, remote = false;
   let undo = [], redo = [], last = "", savedAs = "", backgrounds = [], onTv = "";   // onTv: the layout the TV has, as last heard
   let tvs = [], tvId = "", busy = false, want = "";   // tvId: the TV being designed for. busy: sending, or changing TV
+  let seen = "", told = "";   // seen: which send of the TV's layout this page started from. told: the newer one it has said so about
 
   // what can be added, with a size to start at
   const PALETTE = [
@@ -51,7 +52,8 @@
   const PICKED = "tv.tv";   // the TV picked in the phone remote (remote/src/App.jsx); empty is the default one
   const known = id => tvs.some(t => t.id === id), many = () => tvs.length > 1;
   const nameTv = id => { const t = many() && tvs.find(x => x.id === (id || tvId)); return t ? t.name : "the TV"; };
-  const has = id => api("design" + (id ? "?tv=" + encodeURIComponent(id) : "")).then(r => r.design);
+  const q = (id, more) => "design?" + new URLSearchParams(Object.assign(id ? { tv: id } : {}, more));
+  const has = id => api(q(id));   // { design, sent }
   function drawTvs() {
     const s = $("which"), b = $("send");
     document.body.classList.toggle("many", many()); s.hidden = !many(); s.disabled = b.disabled = busy;
@@ -62,14 +64,33 @@
     if (busy || id === tvId || !known(id) || (dirty && !await ask("Leave without saving your changes?", "Leave them"))) { drawTvs(); return; }
     busy = true; drawTvs();
     try {
-      const d = await has(id), first = d || await starter(FIRST);
-      tvId = id; load(first, ""); onTv = d ? last : ""; await menu();
+      const r = await has(id), d = r.design, first = d || await starter(FIRST);
+      tvId = id; seen = r.sent; load(first, ""); onTv = d ? last : ""; await menu();
       say(d ? "" : nameTv() + " has no layout yet. Start from this one, or open another TV's from the list.");
     } catch (e) { say(e.message, true); } finally { busy = false; drawTvs(); follow(); }
   }
   // another TV was picked in the remote: go there too, but never away from unsaved changes
   function follow() { const id = want; if (busy || !id) return; want = ""; if (!dirty) useTv(id); }
   window.addEventListener("storage", e => { if (e.key === PICKED && tvs.length) { want = e.newValue || tvs[0].id; follow(); } });
+
+  // ---------- the TV's layout was changed somewhere else ----------
+  // this page stays loaded for days as a tab of the phone app, so it asks every few seconds while it can be seen. The new
+  // layout is opened when the TV's own was here with nothing changed; else it only says so, and Send asks first
+  let asking = false, syncs = 0, held = false;   // held: a tile is being dragged
+  async function sync() {
+    const off = () => busy || held || remote || document.hidden || document.querySelector("dialog") || props.contains(document.activeElement);   // or a setting is being typed
+    if (asking || off()) return;
+    asking = true;
+    const id = tvId;
+    try {
+      const r = await api(q(id, { have: seen }));
+      if (id !== tvId || off() || r.sent === seen || r.sent === told || !r.design) return;
+      if (!dirty && last === onTv) {
+        seen = r.sent; load(r.design, ""); onTv = last; await menu(); say("This is the newest layout. It was changed somewhere else.");
+      } else { told = r.sent; say(nameTv() + "\u2019s layout was changed somewhere else. To see it, pick \u201cWhat's on " + nameTv() + " now\u201d from the list.", true); }
+    } catch (e) { if (e.status === 401) clearInterval(syncs); } finally { asking = false; }
+  }
+  document.addEventListener("visibilitychange", sync);
 
   // ---------- the preview ----------
   let sendTimer = 0;
@@ -103,7 +124,7 @@
   const DRAFT = "own.designer.draft"; let draftTimer = 0, kept = true;
   function draft() {
     clearTimeout(draftTimer); draftTimer = 0;
-    try { if (dirty) localStorage.setItem(DRAFT, JSON.stringify({ name, design, tv: tvId })); else localStorage.removeItem(DRAFT); kept = true; } catch (e) { kept = false; }
+    try { if (dirty) localStorage.setItem(DRAFT, JSON.stringify({ name, design, tv: tvId, seen })); else localStorage.removeItem(DRAFT); kept = true; } catch (e) { kept = false; }
   }
   window.addEventListener("pagehide", draft);
   document.addEventListener("visibilitychange", () => { if (document.hidden) draft(); });
@@ -146,7 +167,7 @@
     sel = b ? b.dataset.id : null; adding(false); drawBoxes(); drawProps(); buttons();
     if (!b) return;
     const o = obj(sel), s = { x: o.x, y: o.y, w: o.w, h: o.h }, px = e.clientX, py = e.clientY; let moved = false;
-    over.setPointerCapture(e.pointerId);
+    over.setPointerCapture(e.pointerId); held = true;
     const move = ev => {
       let dx = (ev.clientX - px) / scale, dy = (ev.clientY - py) / scale; const g = [];
       if (!moved && Math.hypot(dx, dy) * scale < 4) return;
@@ -164,7 +185,7 @@
       }
       changed({ live: true }); guides(g);
     };
-    const up = () => { over.removeEventListener("pointermove", move); over.removeEventListener("pointerup", up); over.removeEventListener("pointercancel", up); guides([]); if (moved) changed(); };
+    const up = () => { held = false; over.removeEventListener("pointermove", move); over.removeEventListener("pointerup", up); over.removeEventListener("pointercancel", up); guides([]); if (moved) changed(); };
     over.addEventListener("pointermove", move); over.addEventListener("pointerup", up); over.addEventListener("pointercancel", up);
   });
 
@@ -309,7 +330,13 @@
     busy = true; drawTvs(); say("Sending to " + nameTv() + "\u2026");
     try {
       if (name && dirty) await api("layouts/" + encodeURIComponent(name), { method: "PUT", body });
-      const r = await api("design" + (id ? "?tv=" + encodeURIComponent(id) : ""), { method: "PUT", body });
+      const put = more => api(q(id, more), { method: "PUT", body });
+      const r = await put({ base: seen }).catch(async e => {
+        if (e.status !== 412) throw e;
+        if (await ask("The layout on " + nameTv(id) + " was changed somewhere else since you opened it. Replace it with this one?", "Replace it")) return put();
+      });
+      if (!r) { say("Not sent. To see the newer layout, pick \u201cWhat's on " + nameTv(id) + " now\u201d from the list."); return; }
+      seen = r.sent;
       onTv = savedAs = now; dirty = last !== savedAs; buttons(); await menu();
       say(r.shown ? "On " + nameTv(id) + " now." : "Sent. " + (many() ? nameTv(id) : "The TV") + " will show it the next time its home screen is open.");
     } catch (e) { say(e.message, true); } finally { busy = false; drawTvs(); follow(); }
@@ -323,10 +350,10 @@
       if (v[0] === "s") load((await api("layouts/" + encodeURIComponent(n))).design, n);
       else if (v[0] === "t") load(await starter(n), "");
       else {
-        const d = await has(v[0] === "o" ? n : tvId);
+        const r = await has(v[0] === "o" ? n : tvId), d = r.design;
         if (!d) { say((many() ? nameTv(n) : "The TV") + " has no layout of its own yet.", true); $("layouts").value = ""; return; }
         load(d, "");
-        if (v[0] === "o") note = "A copy of what's on " + nameTv(n) + ". Send puts it on " + nameTv() + " too."; else onTv = last;
+        if (v[0] === "o") note = "A copy of what's on " + nameTv(n) + ". Send puts it on " + nameTv() + " too."; else { onTv = last; seen = r.sent; }
       }
       await menu(); say(note);
     } catch (e) { say(e.message, true); }
@@ -352,9 +379,9 @@
   (async () => {
     await menu();
     let d = null; try { d = JSON.parse(localStorage.getItem(DRAFT)); } catch (e) { /* none */ }
-    if (d && d.design && Array.isArray(d.design.objects)) { tvId = known(d.tv) ? d.tv : tvs.length ? tvs[0].id : ""; load(d.design, d.name); savedAs = ""; dirty = true; buttons(); say("Your unsaved changes are still here."); }
-    else { d = await has(tvId); load(d || await starter(FIRST), ""); if (d) onTv = last; }
-    await menu();
+    if (d && d.design && Array.isArray(d.design.objects)) { tvId = known(d.tv) ? d.tv : tvs.length ? tvs[0].id : ""; load(d.design, d.name); seen = d.seen === undefined ? "?" : d.seen; savedAs = ""; dirty = true; buttons(); say("Your unsaved changes are still here."); }
+    else { const r = await has(tvId); d = r.design; seen = r.sent; load(d || await starter(FIRST), ""); if (d) onTv = last; }
+    await menu(); syncs = setInterval(sync, 5000);
     // mock: no TV or bridge needed; weblive: real scores; unit=f and wx: sample weather in Fahrenheit
     frame.src = "/tv/index.html?mock=1&designer=1&weblive=1&ha=1&unit=f&wx=22,1&reset=1";
     setTimeout(() => { if (!ready) $("wait").textContent = "The TV preview didn't start. Reload the page to try again."; }, 25000);

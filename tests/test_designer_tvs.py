@@ -93,6 +93,21 @@ class DesignerTvs(AioHTTPTestCase):
             self.assertEqual(await self.kind("?tv=bedroom", again), "weather")
             self.assertIsNone(await self.kind("", again))
 
+    async def test_a_newer_layout_is_told_and_never_overwritten_unasked(self):
+        async def get(q=""):
+            return await (await self.client.get("/api/own/design?tv=bedroom" + q)).json()
+        self.assertEqual((await get())["sent"], "")
+        first = (await self.put("weather", "?tv=bedroom&base="))["sent"]
+        self.assertEqual(await get("&have=" + first), {"ok": True, "sent": first})
+        with patch.object(bridge_routes.time, "time", lambda: 4e9):
+            newer = (await self.put("clock", "?tv=bedroom&base=" + first))["sent"]
+        self.assertNotEqual(newer, first)
+        self.assertIn("design", await get("&have=" + first))
+        await self.put("date", "?tv=bedroom&base=" + first, 412)
+        self.assertEqual((await get())["design"]["objects"][0]["kind"], "clock")
+        await self.put("date", "?tv=bedroom")    # asked, and said yes
+        self.assertEqual(await self.kind("?tv=bedroom"), "date")
+
     async def test_the_list_of_tvs(self):
         await self.put("weather", "?tv=bedroom")
         d = await (await self.client.get("/api/own/layouts")).json()

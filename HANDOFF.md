@@ -25,7 +25,7 @@ Everything below is committed, pushed and running on the owner's server and TV.
 | Part | Files |
 |---|---|
 | **Designer**: drag and drop layouts, Send to TV, saved layouts. It is the Design tab of the phone app, and `/designer/` by itself | `designer/`, `designer/bridge_routes.py`, `remote/src/App.jsx`, `gestures.js`, `styles.css` |
-| **More than one TV in the designer**: a picker (only with two or more TVs), a layout for each, copy from another TV. It opens on the TV picked in the remote | `designer/designer.js`, `designer/bridge_routes.py`, `tests/test_designer_tvs.py` |
+| **More than one TV in the designer**: a picker (only with two or more TVs), a layout for each, copy from another TV. It opens on the TV picked in the remote, shows a layout changed somewhere else by itself, and asks before Send replaces a newer one | `designer/designer.js`, `designer/bridge_routes.py`, `tests/test_designer_tvs.py` |
 | **Live updates**: the TV asks every 4 s which layout it should show, and reloads when it changes | `tv-home/web/own/live.js` |
 | **My teams tile** | `tv-home/web/own/myteams.js`, `designer/teams.js` |
 | **Home Assistant from the phone page**: the TV uses the bridge's setup when the app has none of its own | `tv-home/web/smarthome.js` |

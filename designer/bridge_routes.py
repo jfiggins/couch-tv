@@ -8,8 +8,10 @@ The bridge loads this through bridge/private_routes.py (not in git):
 Everything under /api/ needs the bridge's password, like the rest of its API:
 GET            /api/own/layouts          the saved layouts, the ones to start from, the built-in photos and the TVs
 GET PUT DELETE /api/own/layouts/<name>   one saved layout, kept in bridge/data/layouts/ (not in git)
-GET            /api/own/design?tv=<id>   the layout that TV has now, with the apps as they were changed with the remote
-PUT            /api/own/design?tv=<id>   Send to TV: saved, then shown on that TV (no ?tv=: the default TV)
+GET            /api/own/design?tv=<id>   the layout that TV has now, with the apps as they were changed with the remote, and
+                                         "sent", which changes with every send. &have=<sent>: only "sent" when it is still that one
+PUT            /api/own/design?tv=<id>   Send to TV: saved, then shown on that TV (no ?tv=: the default TV). &base=<sent>: the one
+                                         the sender started from; 412 when the TV has a newer one, and nothing is changed
 A TV's layout is kept in the file config.json names for it under "tv_designs", or else in designer/layouts/tv-<id>.json,
 so a TV added to config.json can be sent a layout with nothing more to set up.
 Open, and with nothing private in it:
@@ -68,6 +70,9 @@ def register(app, bridge):
     def file_of(tv):
         return listed[tv] if tv in listed else os.path.join(ON_TV, "tv-%s.json" % tv)
 
+    def sent_of(tv):
+        return str((config.TV_DESIGNS.get(tv) or {}).get("sent", ""))
+
     for tv in bridge.TVS:    # the ones config.json names were read when the bridge started
         if tv not in listed and os.path.isfile(file_of(tv)):
             config.TV_DESIGNS.update(config._tv_designs({tv: file_of(tv)}))
@@ -120,12 +125,15 @@ def register(app, bridge):
 
     async def now(request):
         tv = bridge._current.get()
+        sent = sent_of(tv)
+        if sent and request.query.get("have") == sent:
+            return web.json_response({"ok": True, "sent": sent}, headers=fresh)
         design = json.loads(json.dumps(config.TV_DESIGNS.get(tv)))
         for o in (design or {}).get("objects", []):
             apps = docks.get(tv, {}).get("%s|%s" % (o.get("id"), o.get("kind")))
             if apps:
                 o.setdefault("opts", {})["apps"] = apps
-        return web.json_response({"ok": True, "design": {k: v for k, v in design.items() if k not in ("sent", "owner_config")} if design else None}, headers=fresh)
+        return web.json_response({"ok": True, "sent": sent, "design": {k: v for k, v in design.items() if k not in ("sent", "owner_config")} if design else None}, headers=fresh)
 
     async def which(request):
         tv, have = bridge._current.get(), request.query.get("have", "")
@@ -152,6 +160,8 @@ def register(app, bridge):
         design = config._design(await read(request))    # drops anything that looks like a link or markup
         if not design:
             raise bridge.ApiError(400, "The TV can't use that layout.")
+        if request.query.get("base", sent_of(tv)) != sent_of(tv):
+            raise bridge.ApiError(412, "That TV's layout was changed somewhere else.")
         design.update(owner_config=True, sent=str(int(time.time() * 1000)))
         path = os.path.expanduser(path)
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
@@ -163,7 +173,7 @@ def register(app, bridge):
             if shown.get(tv) == design["sent"] or bridge.TVS[tv].is_on is False:    # off: it shows it when it comes on
                 break
             await asyncio.sleep(0.5)
-        return bridge.ok(shown=shown.get(tv) == design["sent"])
+        return bridge.ok(shown=shown.get(tv) == design["sent"], sent=design["sent"])
 
     async def slash(request):
         raise web.HTTPFound("/designer/")
