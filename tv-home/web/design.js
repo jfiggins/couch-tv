@@ -512,8 +512,9 @@
   WOPT.sensor = "label reading align"; WOPT.speakers = "label players align";
   // the watching, apps and music widgets' own settings (widget-caps.js settings, store "design")
   OPT.mix = function (v) { return SAN.pick(v, ["all", "others", "mine"]); }; OPT.buttons = SAN.b; OPT.cover = SAN.b;
+  OPT.idle = function (v) { return SAN.pick(v, ["show", "hide"]); }; OPT.from = function (v) { return SAN.pick(v, ["any", "spotify"]); };   // Now playing: with nothing playing, and whose songs
   OPT.turn = function (v) { return SAN.pick(v, [0, 10, 20, 30, 60]); };
-  WOPT.picks = "label align mix"; WOPT.nowplaying = "buttons cover"; WOPT.stack = "turn";
+  WOPT.picks = "label align mix"; WOPT.nowplaying = "buttons cover idle from"; WOPT.stack = "turn";
   // settings that were kept on the TV only, with nothing private in them, now in the design too (0.13.10,
   // widget-caps.js store "design"), so Couch TV Studio can set them; a TV's own choice still wins:
   // temperature in, the moon's half of the world, the air quality scale, the surf's units, the
@@ -840,7 +841,7 @@
   // ---------------- the budget: what a slow TV can draw, and what a design may cover ----------------
   // The same weights as the designer's speed meter. A design over them is brought within them here,
   // and each change is noted, so the designer can show it before download.
-  var LIMIT = { frosted: 6, frostedArea: 1.2, rotated: 8, cover: 0.3, coverAll: 0.6, objArea: 0.25, textPx: 300, objScale: 3, glow: 10, cost: 100,
+  var LIMIT = { frosted: 7, frostedArea: 1.2, rotated: 8, cover: 0.3, coverAll: 0.6, objArea: 0.25, textPx: 300, objScale: 3, glow: 10, cost: 100,
     part: { clock: 3, date: 4, weather: 4, people: 3, quick: 3, keep_watching: 1.5 } };
   var NOTES = [];
   function note(t) { if (NOTES.indexOf(t) < 0) NOTES.push(t); }
@@ -1872,7 +1873,7 @@
         var m = place(o), st = { left: m.x + "px", top: m.y + "px", transform: "rotate(" + m.r + "deg) scale(" + m.s + ")" };
         if (o.type === "widget") {
           var wn = h("div", "cd-o cw-o", { left: m.x + "px", top: m.y + "px", width: num(o.w, 360, 40, 1920) + "px", height: num(o.h, 360, 40, 1080) + "px" }, [inner(o)]);
-          if (o.hidden === true) wn.style.visibility = "hidden";
+          if (o.hidden === true || (o.kind === "nowplaying" && window.CouchWidgets && window.CouchWidgets.quiet(o, wenv()))) wn.style.visibility = "hidden";
           // see through: the whole widget fades, box and content together (o.opacity, 0.05 to 1)
           if (o.opacity !== undefined) wn.style.opacity = num(o.opacity, 1, 0.05, 1);
           wn.setAttribute("data-obj", o.id); wn.setAttribute("data-top", m.y);

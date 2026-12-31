@@ -491,8 +491,16 @@
   function music(env) {
     if (env.demo) return { title: "Riptide", artist: "Vance Joy", art: demoImg("album"), state: "playing", app: "com.spotify.tv.android", source: "Spotify", pos: 82, dur: 215 };
     var m = dataOf(env).music;
-    return m && m.title ? { title: String(m.title), artist: String(m.artist || ""), art: m.art || "", state: m.state, app: m.package || "", source: String(m.source || m.app_name || ""), pos: +m.position || 0, dur: +m.duration || 0 } : null;
+    var a = (m && m.app) || {};   // the bridge's songs name their app here
+    return m && m.title ? { title: String(m.title), artist: String(m.artist || ""), art: m.art || "", state: m.state, app: m.package || a.package || "", source: String(m.source || m.app_name || a.name || ""), pos: +m.position || 0, dur: +m.duration || 0 } : null;
   }
+  // the song for one Now playing widget: any app's, or Spotify's only (opts.from)
+  function songFor(o, env) {
+    var m = music(env);
+    return m && !env.demo && op(o).from === "spotify" && !/^com\.spotify\./.test(m.app) ? null : m;
+  }
+  // a Now playing widget that leaves the screen while nothing plays (opts.idle "hide"); always there in the designer
+  function quiet(o, env) { return !!o && o.kind === "nowplaying" && op(o).idle === "hide" && !env.demo && !env.designer && !songFor(o, env); }
   function photos(env, o) {
     var own = (o && o.opts && o.opts.image) ? [o.opts.image] : [];
     if (own.length) return own;
@@ -2057,7 +2065,7 @@
 
   // music
   R.nowplaying = function (root, o, b, env) {
-    var m = music(env), buttons = setting(o, env, "buttons") !== false;
+    var m = songFor(o, env), buttons = setting(o, env, "buttons") !== false;
     if (m && setting(o, env, "cover") === false) { m = JSON.parse(JSON.stringify(m)); m.art = ""; m.noCover = true; }
     if (!m) return dataOf(env).bridge === false && !dataOf(env).musicHere ? soon(root, b, "music", "nowplaying") : empty(root, b, "music", "Nothing playing", "Songs playing on this TV show up here");
     if (b.w < 300) {   // (one tile across, however tall: the cover)
@@ -2073,19 +2081,19 @@
     var btn = function (name, sz) { return E("div", "", "padding:10px;border-radius:50%;display:flex", [ic(name, sz, "currentColor", "solid")]); };
     var pct = m.dur ? clamp(m.pos / m.dur, 0, 1) : 0.38;
     // any size: a short wide box (one row of tiles tall) has the song and the artist only, a bit smaller
-    var infoW = wide ? Math.min(b.w - ed(b) - s - 30, Math.max(260, (b.w - ed(b) - s - 30) * 0.6)) : b.w - ed(b), short = wide && b.h < 240;
-    var info = E("div", "cw-col", "min-width:0;" + (wide ? "flex:0 1 auto;margin-left:30px;" + (short ? "max-width:" : "width:") + px(infoW) : "flex:1") + (short ? ";justify-content:center" : ""), [
+    var infoW = wide ? Math.min(b.w - ed(b) - s - 30, Math.max(260, (b.w - ed(b) - s - 30) * 0.6)) : b.w - ed(b), short = wide && b.h < 240, mid = short || (wide && b.h < 300 && !m.dur);   // mid: no bar under the words, so they sit in the middle
+    var info = E("div", "cw-col", "min-width:0;" + (wide ? "flex:0 1 auto;margin-left:30px;" + (short ? "max-width:" : "width:") + px(infoW) : "flex:1") + (mid ? ";justify-content:center" : ""), [
       short ? null : E("div", "cw-lab", "", [m.app ? appIcon(m.app, 34, env) : ic("music", 30), m.source || "Now playing"]),
       E("div", "cw-ell", "margin-top:" + (short ? 0 : 10) + "px;font-size:" + px(short ? 32 : big ? 64 : 38) + ";font-weight:760;letter-spacing:-.02em;line-height:1.1", [m.title]),
-      E("div", "cw-ell cw-dim", "font-size:" + px(short ? 25 : big ? 38 : 29) + ";font-weight:560", [m.artist]), short ? null : E("div", "cw-grow"),
+      E("div", "cw-ell cw-dim", "font-size:" + px(short ? 25 : big ? 38 : 29) + ";font-weight:560", [m.artist]), mid ? null : E("div", "cw-grow"),
       b.h >= 420 && env.demo && infoW >= 400 ? E("div", "cw-row", "margin-top:18px", ["Living", "Kitchen"].map(function (r2, i) { return E("div", "cw-chip", "height:48px;font-size:23px;" + (i ? "margin-left:12px" : ""), [ic("speaker", 26), r2]); })) : null,
-      b.h >= 240 ? E("div", "cw-bar", "margin-top:14px", [E("b", "", "width:" + Math.round(pct * 100) + "%")]) : null,
+      b.h >= 240 && m.dur ? E("div", "cw-bar", "margin-top:14px", [E("b", "", "width:" + Math.round(pct * 100) + "%")]) : null,
       b.h >= 300 && m.dur ? E("div", "cw-row cw-sp cw-t23", "margin-top:8px", [E("span", "", "", [Math.floor(m.pos / 60) + ":" + ("0" + Math.floor(m.pos % 60)).slice(-2)]), E("span", "", "", ["-" + Math.floor((m.dur - m.pos) / 60) + ":" + ("0" + Math.floor((m.dur - m.pos) % 60)).slice(-2)])]) : null,
       b.h >= 300 && buttons ? E("div", "cw-row cw-np-buttons", "justify-content:center;margin-top:10px", [btn("previous", 40, "prev"), E("div", "", "width:40px"), btn(m.state === "playing" ? "pause" : "play", 52, "play"), E("div", "", "width:40px"), btn("next", 40, "next")]) : null]);
     // the cover and its words as one group in the middle (the design's align does not apply here)
     if (m.noCover) { info.style.marginLeft = "0"; info.style.width = "auto"; info.style.flex = "1"; }
     if (wide) add(root, E("div", "cw-row", "height:100%;align-items:stretch;justify-content:center", m.noCover ? [info] : [art, info]));
-    else { art.style.alignSelf = "center"; add(root, [m.noCover ? null : art, E("div", "cw-t29 cw-ell", "margin-top:16px;font-weight:680", [m.title]), E("div", "cw-t25 cw-ell", "", [m.artist]), E("div", "cw-grow"), E("div", "cw-bar", "", [E("b", "", "width:" + Math.round(pct * 100) + "%")]),
+    else { art.style.alignSelf = "center"; add(root, [m.noCover ? null : art, E("div", "cw-t29 cw-ell", "margin-top:16px;font-weight:680", [m.title]), E("div", "cw-t25 cw-ell", "", [m.artist]), E("div", "cw-grow"), m.dur ? E("div", "cw-bar", "", [E("b", "", "width:" + Math.round(pct * 100) + "%")]) : null,
       // Previous, play and next under the song where there is room (a tall or large widget)
       buttons && b.h >= 560 ? E("div", "cw-row cw-np-buttons", "justify-content:center;margin-top:12px", [btn("previous", 40), E("div", "", "width:40px"), btn(m.state === "playing" ? "pause" : "play", 52), E("div", "", "width:40px"), btn("next", 40)]) : null]); }
     // OK opens the player (widget-detail.js), which has every control
@@ -4182,6 +4190,7 @@
     feedFor: function (v, env) { return feedFor(v, env || {}); },
     // a widget drawn by its own file (ask.js: Ask AI and From your AI): draw(root, o, b, env), and
     // optionally its own drawing for a box under 200 px tall
+    quiet: quiet,
     define: function (kind, draw, small) { if (typeof draw === "function" && /^[a-z]{2,16}$/.test(kind)) { R[kind] = draw; if (typeof small === "function") CR[kind] = small; } },
     render: function (o, env) {
       env = env || {};

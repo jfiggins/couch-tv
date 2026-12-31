@@ -26,7 +26,8 @@
     format: ["Time format", { "": "Automatic", "12h": "12 hour", "24h": "24 hour" }], date: ["Date", { "": "Automatic", long: "Long", short: "Short" }], ampm: ["Show AM/PM", "bool"], seconds: ["Show seconds", "bool"],
     align: ["Align", { "": "Automatic", left: "Left", center: "Center", right: "Right" }], place: ["Show the town", "bool"], hilo: ["Show high and low", "bool"], names: ["Show app names", "bool"],
     more: ["Show the All apps button", "bool", true], cols: ["Columns", "num", 1, 6], shows: ["How many shows", "num", 1, 5], month: ["Month", "num", 1, 12], day: ["Day", "num", 1, 31], seconds_each: ["Seconds per photo", "num", 5, 600],
-    wstart: ["Week starts on", { sun: "Sunday", mon: "Monday" }]
+    wstart: ["Week starts on", { sun: "Sunday", mon: "Monday" }],
+    from: ["Songs from", { "": "Any app", spotify: "Only Spotify" }], idle: ["When nothing is playing", { "": "Say so", hide: "Hide the tile" }], cover: ["Show the cover", "bool", true]
   };
 
   // ---------- small helpers ----------
@@ -150,6 +151,7 @@
       if (!design.objects.some(o => o.w && x < o.x + o.w + 20 && o.x < x + w + 20 && y < o.y + o.h + 20 && o.y < y + h + 20)) { at = { x, y }; break find; }
     const o = { id: kind + n, type: "widget", kind, x: Math.round(at.x), y: Math.round(at.y), w, h, opts: {}, style: ["clock", "date", "dock", "keeprow", "slideshow"].includes(kind) ? {} : { panel: "solid" } };
     if (kind === "myteams") o.opts.teams = ["mlb:cin", "mlb:tb", "nfl:cin", "nhl:tb"];
+    if (kind === "nowplaying") o.opts.idle = "hide";
     if (kind === "dock" || kind === "appgrid") o.opts.apps = ["youtube", "netflix"];
     design.objects.push(o); sel = o.id; adding(false); changed();
   }
