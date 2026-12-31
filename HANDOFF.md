@@ -25,6 +25,7 @@ Everything below is committed, pushed and running on the owner's server and TV.
 | Part | Files |
 |---|---|
 | **Designer**: drag and drop layouts, Send to TV, saved layouts. It is the Design tab of the phone app, and `/designer/` by itself | `designer/`, `designer/bridge_routes.py`, `remote/src/App.jsx`, `gestures.js`, `styles.css` |
+| **More than one TV in the designer**: a picker (only with two or more TVs), a layout for each, copy from another TV. It opens on the TV picked in the remote | `designer/designer.js`, `designer/bridge_routes.py`, `tests/test_designer_tvs.py` |
 | **Live updates**: the TV asks every 4 s which layout it should show, and reloads when it changes | `tv-home/web/own/live.js` |
 | **My teams tile** | `tv-home/web/own/myteams.js`, `designer/teams.js` |
 | **Home Assistant from the phone page**: the TV uses the bridge's setup when the app has none of its own | `tv-home/web/smarthome.js` |
@@ -40,12 +41,13 @@ To see the whole difference: `git diff fb33ce7d my-tv`.
 A fresh clone needs these on the server. All are ignored.
 
 - `config.json`: the bridge's settings and password. This fork also reads:
-  - `tv_designs`: `{"<tv id>": "<path to a layout file>"}`. Send to TV needs it.
+  - `tv_designs`: `{"<tv id>": "<path to a layout file>"}`. Optional: a TV not named here keeps its layout in
+    `designer/layouts/tv-<id>.json`.
   - `bridge.away_hosts`: a list of web names the guard may let in. Don't put them in `fallback_hosts`: that skips
     the safety net that keeps the name refused if `away.py` fails to load.
 - `bridge/private_routes.py`: loads our routes. Its contents are in the comment at the top of `designer/bridge_routes.py`.
 - `bridge/data/`: saved layouts and the Home Assistant sign-in.
-- `designer/layouts/`: the layout the TV is showing.
+- `designer/layouts/`: the layout each TV is showing.
 - `remote/dist/`: the built phone app.
 
 ## Working on it
@@ -71,11 +73,12 @@ The original project's JS tests, last run in full on `f4fea213`: 150 pass, 105 s
 In the Python tests, the only failures left also fail in the original, such as `test_matter_bridge`.
 `test_philips` and `test_phone_page_bridge` pass but need 1 to 2 minutes each on a Raspberry Pi.
 
-This fork's own checks (live updates, Home Assistant, now playing, designer routes, the guard) all passed, but they
+`tests/test_designer_tvs.py` covers layouts for more than one TV on the bridge. This fork's other checks (live updates, Home Assistant, now playing, designer routes, the guard) all passed, but they
 were throwaway scripts and **are not in this repo**.
 
 ## Not checked yet
 
+- Two real TVs in the designer. It was only checked with made-up TVs and a browser on a PC.
 - Next, previous and volume in the full player, on the real TV.
 - The full player redrawing when the song changes, and the music note, on the real TV.
 - The now playing tile hiding itself, on the real TV. It was only seen in a browser on a PC.

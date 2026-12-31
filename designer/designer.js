@@ -6,6 +6,7 @@
   const frame = $("frame"), over = $("over"), props = $("props");
   let design = { v: 1, objects: [] }, name = "", sel = null, ready = false, seq = 0, scale = 1, dirty = false, remote = false;
   let undo = [], redo = [], last = "", savedAs = "", backgrounds = [], onTv = "";   // onTv: the layout the TV has, as last heard
+  let tvs = [], tvId = "", busy = false, want = "";   // tvId: the TV being designed for. busy: sending, or changing TV
 
   // what can be added, with a size to start at
   const PALETTE = [
@@ -45,6 +46,31 @@
     if (!r.ok) throw Object.assign(new Error(j.error || "Something went wrong"), { status: r.status }); return j;
   }
 
+  // ---------- which TV ----------
+  // with one TV none of this shows. With more, the picker opens what that TV has, and Send names it
+  const PICKED = "tv.tv";   // the TV picked in the phone remote (remote/src/App.jsx); empty is the default one
+  const known = id => tvs.some(t => t.id === id), many = () => tvs.length > 1;
+  const nameTv = id => { const t = many() && tvs.find(x => x.id === (id || tvId)); return t ? t.name : "the TV"; };
+  const has = id => api("design" + (id ? "?tv=" + encodeURIComponent(id) : "")).then(r => r.design);
+  function drawTvs() {
+    const s = $("which"), b = $("send");
+    document.body.classList.toggle("many", many()); s.hidden = !many(); s.disabled = b.disabled = busy;
+    s.replaceChildren(...tvs.map(t => el("option", { value: t.id }, t.name))); s.value = tvId;
+    if (many()) { b.replaceChildren("Send", el("span", { className: "to" }, " to " + nameTv())); b.title = "Send to " + nameTv(); }
+  }
+  async function useTv(id) {
+    if (busy || id === tvId || !known(id) || (dirty && !await ask("Leave without saving your changes?", "Leave them"))) { drawTvs(); return; }
+    busy = true; drawTvs();
+    try {
+      const d = await has(id), first = d || await starter(FIRST);
+      tvId = id; load(first, ""); onTv = d ? last : ""; await menu();
+      say(d ? "" : nameTv() + " has no layout yet. Start from this one, or open another TV's from the list.");
+    } catch (e) { say(e.message, true); } finally { busy = false; drawTvs(); follow(); }
+  }
+  // another TV was picked in the remote: go there too, but never away from unsaved changes
+  function follow() { const id = want; if (busy || !id) return; want = ""; if (!dirty) useTv(id); }
+  window.addEventListener("storage", e => { if (e.key === PICKED && tvs.length) { want = e.newValue || tvs[0].id; follow(); } });
+
   // ---------- the preview ----------
   let sendTimer = 0;
   function send() {
@@ -77,7 +103,7 @@
   const DRAFT = "own.designer.draft"; let draftTimer = 0, kept = true;
   function draft() {
     clearTimeout(draftTimer); draftTimer = 0;
-    try { if (dirty) localStorage.setItem(DRAFT, JSON.stringify({ name, design })); else localStorage.removeItem(DRAFT); kept = true; } catch (e) { kept = false; }
+    try { if (dirty) localStorage.setItem(DRAFT, JSON.stringify({ name, design, tv: tvId })); else localStorage.removeItem(DRAFT); kept = true; } catch (e) { kept = false; }
   }
   window.addEventListener("pagehide", draft);
   document.addEventListener("visibilitychange", () => { if (document.hidden) draft(); });
@@ -90,7 +116,7 @@
     if (!(opts && opts.keepProps)) drawProps();
   }
   function step(from, to) { if (!from.length) return; to.push(last); last = from.pop(); design = JSON.parse(last); if (!obj(sel)) sel = null; dirty = last !== savedAs; send(); drawBoxes(); drawProps(); check(); buttons(); }
-  function buttons() { clearTimeout(draftTimer); draftTimer = setTimeout(draft, 400); $("undo").disabled = !undo.length; $("redo").disabled = !redo.length; $("save").textContent = dirty ? "Save*" : "Save"; $("del").disabled = !name; if (!name && $("layouts").options.length) $("layouts").options[0].textContent = last === onTv ? "On the TV now" : "Not saved yet"; document.body.classList.toggle("picked", !!sel); }
+  function buttons() { clearTimeout(draftTimer); draftTimer = setTimeout(draft, 400); $("undo").disabled = !undo.length; $("redo").disabled = !redo.length; $("save").textContent = dirty ? "Save*" : "Save"; $("del").disabled = !name; if (!name && $("layouts").options.length) $("layouts").options[0].textContent = last === onTv ? "On " + nameTv() + " now" : "Not saved yet"; document.body.classList.toggle("picked", !!sel); }
   function load(d, n) {
     design = Object.assign({ v: 1 }, d); design.objects = design.objects || [];
     name = n || ""; sel = null; undo = []; redo = []; last = savedAs = JSON.stringify(design); dirty = false; send(); drawBoxes(); drawProps(); check(); buttons();
@@ -250,11 +276,15 @@
 
   // ---------- opening and saving ----------
   async function menu() {
-    const l = await api("layouts"), s = $("layouts"), group = (label, key, list) => list.length ? [el("optgroup", { label }, ...list.map(x => el("option", { value: key + x }, x)))] : [];
-    s.replaceChildren(el("option", { value: "" }, name || (last === onTv ? "On the TV now" : "Not saved yet")), el("option", { value: "n:" }, "What's on the TV now"), ...group("Saved", "s:", l.saved), ...group("Start from", "t:", l.starters));
+    const l = await api("layouts"), s = $("layouts"), group = (label, key, list) => list.length ? [el("optgroup", { label }, ...list.map(x => el("option", { value: key + (x.id || x) }, x.name || x)))] : [];
+    // the default TV first; the one to design for is the one picked in the remote until another is picked here
+    tvs = (l.tvs || []).sort((a, b) => (b.id === l.default_tv) - (a.id === l.default_tv));
+    if (!known(tvId)) { let p = ""; try { p = localStorage.getItem(PICKED); } catch (e) { /* private mode */ } tvId = known(p) ? p : tvs.length ? tvs[0].id : ""; }
+    drawTvs();
+    s.replaceChildren(el("option", { value: "" }, name || (last === onTv ? "On " + nameTv() + " now" : "Not saved yet")), el("option", { value: "n:" }, "What's on " + nameTv() + " now"), ...group("Copy from another TV", "o:", tvs.filter(t => t.has && t.id !== tvId)), ...group("Saved", "s:", l.saved), ...group("Start from", "t:", l.starters));
     backgrounds = l.photos; return l;
   }
-  const starter = async n => (await fetch("starters/" + encodeURIComponent(n) + ".json")).json();
+  const FIRST = "Storm sunset", starter = async n => (await fetch("starters/" + encodeURIComponent(n) + ".json")).json();
   // a small in-page question (never the browser's own pop-up)
   function ask(text, yes, field) {
     return new Promise(done => {
@@ -265,7 +295,7 @@
   }
   async function save(as) {
     let n = name;
-    if (as || !n) { n = await ask("Name this layout", "Save", name || "Living room"); if (!n) return; }
+    if (as || !n) { n = await ask("Name this layout", "Save", name || (many() && nameTv().replace(/[^A-Za-z0-9 _-]/g, "").trim()) || "Living room"); if (!n) return; }
     try {
       if (n !== name && (await api("layouts")).saved.some(x => x.toLowerCase() === n.toLowerCase()) && !await ask("Replace the saved layout \u201c" + n + "\u201d?", "Replace")) return;
       await api("layouts/" + encodeURIComponent(n), { method: "PUT", body: JSON.stringify(design) }); name = n; savedAs = last; dirty = false; buttons(); await menu(); say("Saved.");
@@ -274,26 +304,31 @@
   // ---------- sending to the TV ----------
   // a layout with a name is saved as it is sent; one without stays on the TV, to open again from the list
   async function toTv() {
-    const b = $("send"), body = JSON.stringify(design), now = last;
+    const id = tvId, body = JSON.stringify(design), now = last;
     if (!design.objects.length) { say("Add a tile before sending.", true); return; }
-    b.disabled = true; say("Sending to the TV\u2026");
+    busy = true; drawTvs(); say("Sending to " + nameTv() + "\u2026");
     try {
       if (name && dirty) await api("layouts/" + encodeURIComponent(name), { method: "PUT", body });
-      const r = await api("design", { method: "PUT", body });
+      const r = await api("design" + (id ? "?tv=" + encodeURIComponent(id) : ""), { method: "PUT", body });
       onTv = savedAs = now; dirty = last !== savedAs; buttons(); await menu();
-      say(r.shown ? "On the TV now." : "Sent. The TV will show it the next time its home screen is open.");
-    } catch (e) { say(e.message, true); } finally { b.disabled = false; }
+      say(r.shown ? "On " + nameTv(id) + " now." : "Sent. " + (many() ? nameTv(id) : "The TV") + " will show it the next time its home screen is open.");
+    } catch (e) { say(e.message, true); } finally { busy = false; drawTvs(); follow(); }
   }
-  $("send").onclick = toTv; $("addbtn").onclick = () => adding(!document.body.classList.contains("adding")); $("done").onclick = () => { sel = null; drawBoxes(); drawProps(); buttons(); };
+  $("send").onclick = toTv; $("which").onchange = () => useTv($("which").value); $("addbtn").onclick = () => adding(!document.body.classList.contains("adding")); $("done").onclick = () => { sel = null; drawBoxes(); drawProps(); buttons(); };
   $("morebtn").onclick = () => $("morebtn").setAttribute("aria-expanded", String(document.body.classList.toggle("more")));
   async function open(v) {
     if (dirty && !await ask("Leave without saving your changes?", "Leave them")) { $("layouts").value = ""; return; }
-    const n = v.slice(2);
+    const n = v.slice(2); let note = "";
     try {
       if (v[0] === "s") load((await api("layouts/" + encodeURIComponent(n))).design, n);
       else if (v[0] === "t") load(await starter(n), "");
-      else { const d = (await api("design")).design; if (!d) { say("The TV has no layout of its own yet.", true); $("layouts").value = ""; return; } load(d, ""); onTv = last; }
-      await menu(); say("");
+      else {
+        const d = await has(v[0] === "o" ? n : tvId);
+        if (!d) { say((many() ? nameTv(n) : "The TV") + " has no layout of its own yet.", true); $("layouts").value = ""; return; }
+        load(d, "");
+        if (v[0] === "o") note = "A copy of what's on " + nameTv(n) + ". Send puts it on " + nameTv() + " too."; else onTv = last;
+      }
+      await menu(); say(note);
     } catch (e) { say(e.message, true); }
   }
   $("layouts").onchange = e => { if (e.target.value) open(e.target.value); };
@@ -317,8 +352,8 @@
   (async () => {
     await menu();
     let d = null; try { d = JSON.parse(localStorage.getItem(DRAFT)); } catch (e) { /* none */ }
-    if (d && d.design && Array.isArray(d.design.objects)) { load(d.design, d.name); savedAs = ""; dirty = true; buttons(); say("Your unsaved changes are still here."); }
-    else { d = (await api("design")).design; load(d || await starter("Storm sunset"), ""); if (d) onTv = last; }
+    if (d && d.design && Array.isArray(d.design.objects)) { tvId = known(d.tv) ? d.tv : tvs.length ? tvs[0].id : ""; load(d.design, d.name); savedAs = ""; dirty = true; buttons(); say("Your unsaved changes are still here."); }
+    else { d = await has(tvId); load(d || await starter(FIRST), ""); if (d) onTv = last; }
     await menu();
     // mock: no TV or bridge needed; weblive: real scores; unit=f and wx: sample weather in Fahrenheit
     frame.src = "/tv/index.html?mock=1&designer=1&weblive=1&ha=1&unit=f&wx=22,1&reset=1";

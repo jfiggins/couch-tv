@@ -6,10 +6,12 @@ The bridge loads this through bridge/private_routes.py (not in git):
     from designer.bridge_routes import register
 
 Everything under /api/ needs the bridge's password, like the rest of its API:
-GET            /api/own/layouts          the saved layouts, the ones to start from and the built-in photos
+GET            /api/own/layouts          the saved layouts, the ones to start from, the built-in photos and the TVs
 GET PUT DELETE /api/own/layouts/<name>   one saved layout, kept in bridge/data/layouts/ (not in git)
-GET            /api/own/design           the layout the TV has now, with the apps as they were changed with the remote
-PUT            /api/own/design           Send to TV: saved, then shown on the TV
+GET            /api/own/design?tv=<id>   the layout that TV has now, with the apps as they were changed with the remote
+PUT            /api/own/design?tv=<id>   Send to TV: saved, then shown on that TV (no ?tv=: the default TV)
+A TV's layout is kept in the file config.json names for it under "tv_designs", or else in designer/layouts/tv-<id>.json,
+so a TV added to config.json can be sent a layout with nothing more to set up.
 Open, and with nothing private in it:
 GET            /designer/...             the designer's own files
 GET            /own/design               the TV asks which layout it should be showing (tv-home/web/own/live.js)
@@ -26,6 +28,7 @@ from designer import away
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 SAVED = os.path.join(ROOT, "bridge", "data", "layouts")
+ON_TV = os.path.join(HERE, "layouts")    # what each TV is showing, unless config.json names another file
 PAGES = re.compile(r"^(|[a-z]+\.(html|css|js)|starters/[A-Za-z0-9 _-]+\.json)$")    # never this file or a saved layout
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _-]{0,48}$")
 TILE, APP = re.compile(r"^[A-Za-z0-9_-]{1,60}\|[a-z]{1,20}$"), re.compile(r"^[A-Za-z0-9_.:-]{1,80}$")
@@ -60,6 +63,14 @@ def register(app, bridge):
     shown, docks = {}, {}    # tv id -> the layout that TV last said it has, and the apps changed on it with the remote
     files, logos = bridge.static_handler(HERE, "Designer"), bridge.static_handler(os.path.join(ROOT, "remote", "src", "app-logos"), "App logos")
     fresh = {"Cache-Control": "no-store"}
+    listed = config.CONFIG.get("tv_designs") if isinstance(config.CONFIG.get("tv_designs"), dict) else {}
+
+    def file_of(tv):
+        return listed[tv] if tv in listed else os.path.join(ON_TV, "tv-%s.json" % tv)
+
+    for tv in bridge.TVS:    # the ones config.json names were read when the bridge started
+        if tv not in listed and os.path.isfile(file_of(tv)):
+            config.TV_DESIGNS.update(config._tv_designs({tv: file_of(tv)}))
 
     async def page(request):
         if not PAGES.match(request.match_info["path"]):
@@ -89,7 +100,8 @@ def register(app, bridge):
     async def layouts(request):
         mine = sorted(names(SAVED, ".json"), key=lambda f: -os.path.getmtime(os.path.join(SAVED, f)))
         return web.json_response({"ok": True, "saved": [f[:-5] for f in mine], "starters": [f[:-5] for f in names(os.path.join(HERE, "starters"), ".json")],
-                                  "photos": ["backgrounds/" + f for f in names(os.path.join(bridge.LAUNCHER_DIR, "backgrounds"), ".jpg")]}, headers=fresh)
+                                  "photos": ["backgrounds/" + f for f in names(os.path.join(bridge.LAUNCHER_DIR, "backgrounds"), ".jpg")],
+                                  "default_tv": config.DEFAULT_TV, "tvs": [{"id": i, "name": t.name, "has": bool(config.TV_DESIGNS.get(i))} for i, t in bridge.TVS.items()]}, headers=fresh)
 
     async def one(request):
         path = saved(request)
@@ -131,20 +143,21 @@ def register(app, bridge):
 
     async def send(request):
         tv = bridge._current.get()
-        path = (config.CONFIG.get("tv_designs") or {}).get(tv)
+        path = file_of(tv)
         if not isinstance(path, str):
-            raise bridge.ApiError(409, 'config.json needs "tv_designs": {"%s": "<path to a layout file>"} first.' % tv)
+            raise bridge.ApiError(409, 'This TV\'s layout is written inside config.json. Take "%s" out of "tv_designs" there to send it one.' % tv)
         design = config._design(await read(request))    # drops anything that looks like a link or markup
         if not design:
             raise bridge.ApiError(400, "The TV can't use that layout.")
         design.update(owner_config=True, sent=str(int(time.time() * 1000)))
         path = os.path.expanduser(path)
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
         if os.path.isfile(path):
             shutil.copyfile(path, path + ".bak")    # the layout before this one
         write(path, design)
         config.TV_DESIGNS[tv] = design
         for _ in range(WAIT_S * 2):
-            if shown.get(tv) == design["sent"]:
+            if shown.get(tv) == design["sent"] or bridge.TVS[tv].is_on is False:    # off: it shows it when it comes on
                 break
             await asyncio.sleep(0.5)
         return bridge.ok(shown=shown.get(tv) == design["sent"])
