@@ -209,6 +209,28 @@ class SmartHomeTest(unittest.TestCase):
             self.assertEqual(run(h.answer("set", "cover.blinds", v))["error"], "refused", v)
         self.assertFalse([x for x in self.calls if x[1] == "POST"])
 
+    def test_a_fan_says_how_many_speeds_it_has_and_takes_one(self):
+        fan = lambda **a: {"state": "on", "attributes": dict({"percentage": 50, "percentage_step": 100 / 6, "supported_features": 49}, **a)}  # noqa: E731
+        n = {"entity": "fan.a", "name": "Fan"}
+        self.assertEqual((smarthome.control(n, fan())["speeds"], smarthome.control(n, fan())["level"]), (6, 50))
+        self.assertEqual(smarthome.control(n, fan(percentage_step=1))["speeds"], 4, "a fine scale gets four steps")
+        self.assertEqual(smarthome.control(n, dict(fan(), state="off"))["speeds"], 6, "also while it is off")
+        for a in ({"supported_features": 48}, {"percentage_step": None}, {"percentage_step": 100}, {"supported_features": None}):
+            self.assertNotIn("speeds", smarthome.control(n, fan(**a)), a)
+        h = smarthome.Home(self.dir, {"url": "http://homeassistant.local:8123", "controls": [{"entity": "fan.a"}, {"entity": "light.lamp"}]}, TOKEN)
+        h.call = self.home.call
+        STATES["fan.a"] = dict(fan(), entity_id="fan.a")
+        self.addCleanup(STATES.pop, "fan.a")
+        self.assertEqual(run(h.answer("set", "fan.a", "50"))["error"], "refused", "read first")
+        run(h.answer("controls"))
+        self.assertTrue(run(h.answer("set", "fan.a", "16"))["ok"])
+        self.assertEqual(self.calls[-1][2:], ("/api/services/fan/turn_on", {"entity_id": "fan.a", "percentage": 16}))
+        self.assertTrue(run(h.answer("set", "fan.a", "100"))["ok"])
+        for v in ("0", "101", "-5", "5.5", "050", "50 ", "fast", ""):
+            self.assertEqual(run(h.answer("set", "fan.a", v))["error"], "refused", repr(v))
+        self.assertEqual(run(h.answer("set", "light.lamp", "50"))["error"], "refused", "only a fan takes a speed")
+        self.assertEqual(run(h.answer("set", "fan.b", "50"))["error"], "refused", "only a fan that was ticked")
+
     def test_the_house_test_agrees_with_every_other_copy(self):
         t = json.load(open(os.path.join(HERE, "fixtures", "opens_house_ids.json")))
         self.assertGreaterEqual((len(t["refuse"]), len(t["pass"])), (50, 30))

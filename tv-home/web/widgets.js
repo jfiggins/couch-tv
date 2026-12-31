@@ -2503,8 +2503,11 @@
   function ctlWord(c) {
     if (c.ok === false) return "Not answering";
     if (c.kind === "cover") return c.on ? "Open" + (c.level != null && c.level < 100 ? " " + c.level + "%" : "") : "Closed";
+    if (c.on && speedOf(c)) return tl("Speed {n}", { n: speedOf(c) });
     return c.on ? "On" + (c.level != null && c.level < 100 ? " " + c.level + "%" : "") : "Off";
   }
+  // a fan's speed as its own step (3 of 6), from Home Assistant's percent; 0 when it is off or has none
+  function speedOf(c) { return c.kind === "fan" && c.on && c.speeds > 1 && c.level > 0 ? clamp(Math.round(c.level / 100 * c.speeds), 1, c.speeds) : 0; }
   function controlsOf(env, o) {
     var ha = haOf(env, o), q = op(o);
     if (env.demo && q.controls && q.controls.length && ha === DEMO_HA) {
@@ -4240,7 +4243,7 @@
       athome: athome, listOf: listOf, wifiOf: wifiOf, guideOf: guideOf, guidePart: guidePart, agendaEvents: agendaEvents, memoryList: memoryList, memoryWeek: memoryWeek, mixed: mixed, guideIcon: guideIcon, qrNode: qrNode, demoEvents: demoEvents, evDay: evDay, dayStart: dayStart, hhmm: hhmm, EV_COL: EV_COL, yearsAgo: yearsAgo }
   };
   // the smart home and music widgets' readers, for their detail layers (widget-detail.js)
-  window.CouchWidgets.kit.ha = { haOf: haOf, controlsOf: controlsOf, ctlPicked: ctlPicked, ctlIcon: ctlIcon, ctlWord: ctlWord, speakersOf: speakersOf, airplayOf: airplayOf, apSpeakers: apSpeakers, pickedOf: pickedOf, houseSafe: houseSafe, opensHouse: opensHouse, spkWord: spkWord, spkSong: spkSong, sensorPick: sensorPick, sensorText: sensorText, SENSOR_MISSING: SENSOR_MISSING, sampleSensor: sampleSensor, poolOf: poolOf, poolRoles: poolRoles, C10_MODE: C10_MODE, spark: spark, hourBars: hourBars, kwh: kwh, ringWords: ringWords, coverOk: coverOk, stillWidth: stillWidth, SENSOR_ICON: SENSOR_ICON };
+  window.CouchWidgets.kit.ha = { haOf: haOf, controlsOf: controlsOf, ctlPicked: ctlPicked, speedOf: speedOf, ctlIcon: ctlIcon, ctlWord: ctlWord, speakersOf: speakersOf, airplayOf: airplayOf, apSpeakers: apSpeakers, pickedOf: pickedOf, houseSafe: houseSafe, opensHouse: opensHouse, spkWord: spkWord, spkSong: spkSong, sensorPick: sensorPick, sensorText: sensorText, SENSOR_MISSING: SENSOR_MISSING, sampleSensor: sampleSensor, poolOf: poolOf, poolRoles: poolRoles, C10_MODE: C10_MODE, spark: spark, hourBars: hourBars, kwh: kwh, ringWords: ringWords, coverOk: coverOk, stillWidth: stillWidth, SENSOR_ICON: SENSOR_ICON };
   // what the web widgets' detail layers share with them (widget-detail.js)
   window.CouchWidgets.webKit = { webOf: webOf, agoOf: agoOf, DEMO_NEWS: DEMO_NEWS, demoScores: demoScores, gameStatus: gameStatus, shortScore: shortScore, demoQuote: demoQuote, upDown: upDown, commuteOf: commuteOf, picksOf: picksOf, picksFor: picksFor };
 })();

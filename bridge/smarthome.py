@@ -221,6 +221,11 @@ def control(n, st):
         o["on"] = state == "on"
         if state == "on" and _num(a.get("percentage")) is not None:
             o["level"] = max(0, min(100, int(a["percentage"])))
+        n, can = _num(a.get("percentage_step")), _num(a.get("supported_features"))
+        if n and n > 0 and int(can or 0) & 1:   # 1: its speed can be set. A fan with a fine scale gets four steps
+            n = round(100 / n)
+            if n > 1:
+                o["speeds"] = n if n <= 10 else 4
     else:
         o["on"] = state == "on"
     return o
@@ -745,6 +750,8 @@ class Home:
         if action == "set":
             if not any(c["entity"] == entity for c in s["controls"]) or entity not in self.read_controls:
                 return refused
+            if entity.startswith("fan.") and re.fullmatch(r"[1-9][0-9]?|100", value) and not self.read_controls[entity]:
+                return done(await self.service(s, "fan", "turn_on", dict(idd, percentage=int(value))))   # a speed, in percent
             svc = service_for(entity, value, self.read_controls[entity])
             return done(await self.service(s, svc[0], svc[1], idd)) if svc else refused
         if action == "sensors":

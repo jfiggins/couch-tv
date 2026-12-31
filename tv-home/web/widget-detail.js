@@ -687,8 +687,30 @@
     var copy = function (l) { return l ? l.map(function (c) { var x = {}; for (var k in c) x[k] = c[k]; return x; }) : null; };
     var items = copy(H.controlsOf(env, o)), title = op(o).label || "Control Centre";
     S.body.appendChild(head("home", title, "", "#30d158"));
-    var grid = E("div", "cwd-grid cwd-grow", "align-content:flex-start;margin-top:36px");
+    var grid = E("div", "cwd-grid", "align-content:flex-start;margin-top:36px;flex:none");
     S.body.appendChild(grid);
+    var speeds = E("div");   // under the switches: each fan's speeds
+    S.body.appendChild(speeds);
+    // Home Assistant's own percent for a step is rounded down (1 of 6 is 16): rounded up it would be the next speed
+    var speedRow = function (c) {
+      var now = H.speedOf(c), row = E("div", "cwd-row", "margin-top:14px");
+      for (var i = 1; i <= c.speeds; i++) (function (n) {
+        var el = chip(String(n), n === now);
+        el.style.cssText = "min-width:104px;justify-content:center" + (n > 1 ? ";margin-left:18px" : "");
+        row.appendChild(F(el, function () {
+          if (demo || S.api.designer) { c.on = true; c.level = Math.floor(n * 100 / c.speeds); designerSays(); draw(); return; }
+          if (!S.api.ha) return msg("Home Assistant is not set up on this TV");
+          var was = { on: c.on, level: c.level };
+          c.on = true; c.level = Math.floor(n * 100 / c.speeds); draw();
+          S.api.ha("set", c.entity, String(c.level)).then(function (r) {
+            if (!S) return;
+            if (!r || !r.ok) { c.on = was.on; c.level = was.level; draw(); msg(r && r.error === "refused" ? "Home Assistant would not switch " + c.name : "Home Assistant did not answer. Try again."); }
+            setTimeout(reread, 1500);
+          });
+        }, c.name + " speed " + n));
+      })(i);
+      return E("div", "", "margin-top:34px", [label(kit().tl("{name} speed", { name: c.name })), row]);
+    };
     var reread = function () {
       if (!S || demo || !S.api.ha) return;
       S.readAt = Date.now();
@@ -700,6 +722,7 @@
     var draw = function () {
       var keep = S.stops[S.cur] && S.stops[S.cur].el.getAttribute("data-name");
       while (grid.firstChild) grid.removeChild(grid.firstChild);
+      while (speeds.firstChild) speeds.removeChild(speeds.firstChild);
       S.stops = [];
       if (!items) { S.subEl.textContent = "Checking Home Assistant"; return; }
       (items || []).slice(0, 16).forEach(function (c) {
@@ -720,6 +743,9 @@
           });
         }, c.name));
       });
+      // as many fans as there is room for under the switches (four in a line)
+      items.filter(function (c) { return c.kind === "fan" && c.speeds > 1 && c.ok !== false; }).slice(0, items.length <= 4 ? 2 : items.length <= 8 ? 1 : 0)
+        .forEach(function (c) { speeds.appendChild(speedRow(c)); });
       S.subEl.textContent = !items.length ? "None of these switches is set up on this TV" : items.filter(function (c) { return c.ok !== false && c.on; }).length + " of " + items.length + " on";
       var again = keep ? S.stops.map(function (s) { return s.el.getAttribute("data-name"); }).indexOf(keep) : -1;
       S.cur = again >= 0 ? again : Math.min(S.cur || 0, Math.max(0, S.stops.length - 1));
@@ -980,7 +1006,7 @@
     }
     var parts = p.parts.map(function (x) { var y = {}; for (var k in x) y[k] = x[k]; return y; });
     S.body.appendChild(head("pool", op(o).label || "Pool", p.temp == null ? "" : p.heating && p.target != null ? tl("Water {temp}, heating to {target}", { temp: Math.round(p.temp) + "°", target: Math.round(p.target) + "°" }) : tl("Water {temp}", { temp: Math.round(p.temp) + "°" }), "#0a84ff"));
-    var grid = E("div", "cwd-grid cwd-grow", "align-content:flex-start;margin-top:36px");
+    var grid = E("div", "cwd-grid", "align-content:flex-start;margin-top:36px;flex:none");
     S.body.appendChild(grid);
     var draw = function () {
       var keep = S.stops[S.cur] && S.stops[S.cur].el.getAttribute("data-name");

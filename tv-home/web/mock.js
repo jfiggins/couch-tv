@@ -352,7 +352,7 @@
       controls: [
         { entity: "light.lounge", name: "Lounge", ok: true, kind: "light", state: "on", on: true, level: 80 },
         { entity: "light.lamp", name: "Lamp", ok: true, kind: "light", state: "off", on: false },
-        { entity: "fan.bedroom", name: "Ceiling fan", ok: true, kind: "fan", state: "on", on: true, level: 33 },
+        { entity: "fan.bedroom", name: "Ceiling fan", ok: true, kind: "fan", state: "on", on: true, level: 33, speeds: 6 },
         { entity: "cover.blinds", name: "Blinds", ok: true, kind: "cover", state: "closed", on: false, level: 0 },
         { entity: "switch.heater", name: "Heater", ok: false, kind: "switch" },
         { entity: "cover.garage", name: "Garage", ok: true, kind: "cover", state: "closed", on: false, blocked: true },
@@ -391,7 +391,8 @@
           if (action === "controls") return reply(id, { ok: true, controls: JSON.parse(JSON.stringify(W.controls)) });
           if (action === "set") {
             if (!ctl || !ctl.ok || ctl.blocked) return reply(id, { ok: false, error: "refused" });
-            ctl.on = value === "on" || value === "open"; ctl.state = ctl.kind === "cover" ? (ctl.on ? "open" : "closed") : ctl.on ? "on" : "off";
+            if (ctl.kind === "fan" && +value > 0) ctl.level = +value;   // a speed
+            ctl.on = value === "on" || value === "open" || +value > 0; ctl.state = ctl.kind === "cover" ? (ctl.on ? "open" : "closed") : ctl.on ? "on" : "off";
             window.MOCK_HA_LAST = action + " " + entity + " " + value;
             return reply(id, { ok: true });
           }

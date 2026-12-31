@@ -11,6 +11,9 @@
 (function () {
   "use strict";
   var W = {
+    // a fan's speeds in the lights and switches panel
+    "Speed {n}": {"es":"Velocidad {n}","it":"Velocità {n}","de":"Stufe {n}","fr":"Vitesse {n}","tr":"Hız {n}","sr-Latn-RS":"Brzina {n}","pl":"Bieg {n}","nl":"Stand {n}","cs":"Rychlost {n}","he":"מהירות {n}","ar":"السرعة {n}","pt":"Velocidade {n}","ro":"Viteza {n}","bg":"Скорост {n}","zh-CN":"{n} 档"},
+    "{name} speed": {"es":"Velocidad de {name}","it":"Velocità di {name}","de":"Stufe: {name}","fr":"Vitesse : {name}","tr":"{name} hızı","sr-Latn-RS":"Brzina: {name}","pl":"Prędkość: {name}","nl":"Stand van {name}","cs":"Rychlost: {name}","he":"מהירות: {name}","ar":"سرعة {name}","pt":"Velocidade: {name}","ro":"Viteză: {name}","bg":"Скорост: {name}","zh-CN":"{name} 风速"},
     // the TV settings tile (Phase 3 looks, P3c; added at the join)
     "Settings": {"es":"Ajustes","es-MX":"Configuración","it":"Impostazioni","de":"Einstellungen","fr":"Paramètres","tr":"Ayarlar","sr-Latn-RS":"Podešavanja","pl":"Ustawienia","nl":"Instellingen","cs":"Nastavení","he":"הגדרות","ar":"الإعدادات","pt":"Configurações","ro":"Setări","bg":"Настройки","zh-CN":"设置"},
     // the pool widget and the Speakers widget's AirPlay group (lane C, 28 Nov 2026)
