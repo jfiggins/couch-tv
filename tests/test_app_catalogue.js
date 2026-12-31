@@ -18,7 +18,7 @@ console.log("Running app catalogue tests...");
 
 // 1. shape
 ok(typeof C.version === "number" && Array.isArray(C.groups) && C.groups.length > 3 && Array.isArray(C.apps), "version, groups and apps");
-ok(C.apps.length >= 80 && C.apps.length <= 120, "80 to 120 apps (" + C.apps.length + ")");
+ok(C.apps.length >= 80 && C.apps.length <= 130, "80 to 130 apps (" + C.apps.length + ")");
 const ids = C.apps.map((x) => x.id);
 ok(new Set(ids).size === ids.length, "every id is different");
 C.apps.forEach((x) => {

@@ -126,6 +126,7 @@
   a("fandango", "Fandango at Home", "Movies", US, false, ["air.com.vudu.air.DownloaderTablet"], { names: ["Vudu", "Fandango at Home"], colour: "#3399ff" });
   a("rokuchannel", "The Roku Channel", "Free TV", US, false, [], { roku: "151908", colour: "#6c3c97" });
   a("espn", "ESPN", "Sport", US, false, ["com.espn.score_center"], { roku: "34376", colour: "#cc0000" });
+  a("mlb", "MLB", "Sport", WORLD, false, ["com.bamnetworks.mobile.android.gameday.atbat"], { names: ["MLB.TV", "MLB TV"], colour: "#041e42" });
   a("nba", "NBA", "Sport", WORLD, false, ["com.nbaimd.gametime.nba2011"], { colour: "#1d428a" });
   a("f1tv", "F1 TV", "Sport", WORLD, false, ["com.formulaone.production"], { colour: "#e10600" });
   a("cnn", "CNN", "News", WORLD, false, ["com.cnn.mobile.android.tv"], { colour: "#cc0000" });
