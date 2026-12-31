@@ -21,6 +21,8 @@ import re
 import shutil
 import time
 
+from designer import away
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 SAVED = os.path.join(ROOT, "bridge", "data", "layouts")
@@ -53,6 +55,7 @@ def remote_apps(text):
 
 
 def register(app, bridge):
+    away.guard(app, bridge)    # opened by a web name: closed until the password was typed
     config, web = bridge.config, bridge.web
     shown, docks = {}, {}    # tv id -> the layout that TV last said it has, and the apps changed on it with the remote
     files, logos = bridge.static_handler(HERE, "Designer"), bridge.static_handler(os.path.join(ROOT, "remote", "src", "app-logos"), "App logos")
