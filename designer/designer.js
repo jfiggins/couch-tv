@@ -40,7 +40,7 @@
   function say(t, bad) { $("status").textContent = t; $("status").style.color = bad ? "var(--bad)" : ""; }
   async function api(path, opts) {
     const r = await fetch("/api/" + path, Object.assign({ headers: { "X-Designer": "1" } }, opts)), j = await r.json();
-    if (!r.ok) throw new Error(j.error || "Something went wrong"); return j;
+    if (!r.ok) throw Object.assign(new Error(j.error || "Something went wrong"), { status: r.status }); return j;
   }
 
   // ---------- the preview ----------
@@ -257,6 +257,34 @@
       await api("layouts/" + encodeURIComponent(n), { method: "PUT", body: JSON.stringify(design) }); name = n; savedAs = last; dirty = false; buttons(); await menu(); say("Saved.");
     } catch (e) { say(e.message, true); }
   }
+  // ---------- sending to the TV ----------
+  // asks once for the bridge's address and password; the local server keeps them, never this page
+  function connect(address, why) {
+    return new Promise(done => {
+      const a = el("input", { type: "text", value: address || "", placeholder: "192.168.1.20:5400", className: "full", required: true }), k = el("input", { type: "password", autocomplete: "off", "data-1p-ignore": "", "data-lpignore": "true", "data-bwignore": "", className: "full", required: true });   // password managers: leave this one alone
+      const note = el("p", { className: "bad", role: "alert" }, why || ""), go = el("button", { className: "main" }, "Connect"), d = el("dialog", {}, el("form", { onsubmit: async e => {
+        e.preventDefault(); go.disabled = true; note.textContent = "";
+        try { await api("tv", { method: "PUT", body: JSON.stringify({ address: a.value, key: k.value }) }); d.returnValue = "yes"; d.close("yes"); } catch (x) { note.textContent = x.message; go.disabled = false; k.select(); }
+      } }, el("p", {}, "Connect to the bridge that runs your TV. You only do this once."), el("label", {}, "Address", a), el("label", {}, "Password", k), el("p", { className: "dim" }, "The password is \u201cpairing_key\u201d in the bridge's config.json."), note, el("div", { className: "acts" }, go, el("button", { type: "button", onclick: () => d.close("no") }, "Cancel"))));
+      d.addEventListener("close", () => { const ok = d.returnValue === "yes"; d.remove(); done(ok); });
+      document.body.append(d); d.showModal(); (address ? k : a).focus();
+    });
+  }
+  async function toTv() {
+    const b = $("send");
+    if (!design.objects.length) { say("Add a tile before sending.", true); return; }
+    b.disabled = true;
+    try {
+      const to = (await api("tv")).address;
+      if (!to && !await connect("")) return;
+      for (;;) {
+        say("Sending to the TV\u2026");
+        try { const r = await api("send", { method: "PUT", body: JSON.stringify(design) }); say(r.shown ? "On the TV now." : "Sent. The TV will show it the next time its home screen is open."); return; }
+        catch (e) { if (e.status !== 401) throw e; say(""); if (!await connect((await api("tv")).address, e.message)) return; }
+      }
+    } catch (e) { say(e.message, true); } finally { b.disabled = false; }
+  }
+  $("send").onclick = toTv;
   async function open(v) {
     if (dirty && !await ask("Leave without saving your changes?", "Leave them")) { $("layouts").value = ""; return; }
     const n = v.slice(2);

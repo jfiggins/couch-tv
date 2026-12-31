@@ -1,0 +1,38 @@
+// Send to TV, the TV's side: asks the bridge every few seconds which layout it should be showing
+// (designer/bridge_routes.py) and loads the page again when a new one was sent. Does nothing in the
+// designer's preview, in the copy the TV shows with the bridge off, or on a bridge without the add-on.
+(function () {
+  "use strict";
+  var Q = location.search, EVERY = 4000, timer = 0;
+  if (/[?&](offline|designer|mock)=/.test(Q) || !/^\/tv\//.test(location.pathname)) return;
+  var have = String((window.COUCH_CONFIG && window.COUCH_CONFIG.design || {}).sent || ""), tv = (/[?&]tv=([a-z0-9-]+)/.exec(Q) || [])[1];
+  // Apps changed with the remote win over the layout's (design.js, "couchtv.design.appedits"). When a sent
+  // layout changes a dock's own apps, that is the newer choice, so the remote's list for that dock goes.
+  // This file loads before design.js, which reads the remote's lists as it starts.
+  try {
+    var now = {}, was = JSON.parse(localStorage.getItem("own.apps") || "null"), edits = JSON.parse(localStorage.getItem("couchtv.design.appedits") || "null");
+    (window.COUCH_CONFIG.design.objects || []).forEach(function (o) { if (o && o.opts && o.opts.apps) now[o.id + "|" + o.kind] = o.opts.apps.join(); });
+    if (was && edits) {
+      Object.keys(edits).forEach(function (k) { if (k in now && k in was && now[k] !== was[k]) delete edits[k]; });
+      localStorage.setItem("couchtv.design.appedits", JSON.stringify(edits));
+    }
+    localStorage.setItem("own.apps", JSON.stringify(now));
+  } catch (e) {}
+  function tried(v) { try { if (v === undefined) return sessionStorage.getItem("own.tried"); sessionStorage.setItem("own.tried", v); } catch (e) {} return null; }
+  function ask() {
+    if (document.hidden) return;
+    var x = new XMLHttpRequest();
+    x.open("GET", "/own/design?have=" + have + (tv ? "&tv=" + tv : ""));
+    x.timeout = EVERY;
+    x.onload = function () {
+      var sent;
+      try { sent = JSON.parse(x.responseText).sent; } catch (e) { clearInterval(timer); return; }   // no add-on here
+      if (!sent || sent === have || tried() === sent) return;   // one reload for each layout, never a loop
+      tried(sent);
+      location.reload();
+    };
+    x.send();
+  }
+  timer = setInterval(ask, EVERY);
+  ask();
+})();
