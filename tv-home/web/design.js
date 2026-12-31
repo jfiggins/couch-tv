@@ -3296,7 +3296,11 @@
     function okKey(e) { return e.key === "Enter" || e.key === " " || e.key === "Select" || e.key === "NumpadEnter" || e.keyCode === 13 || e.keyCode === 23; }
     function backKey(e) { return ["Escape", "Esc", "Backspace", "GoBack", "BrowserBack"].indexOf(e.key) >= 0 || e.keyCode === 27 || e.keyCode === 8 || e.keyCode === 10009 || e.keyCode === 461; }
     function ours() { return shown() && !ASK && (DESIGNER || !hooks.free || hooks.free()); }
+    // play, next, volume: the player's buttons come back from the bridge as these keys, and the TV gives a
+    // key to the music app only when the page leaves it alone, so an open layer must never keep them
+    function mediaKey(e) { return /^(Media|Audio)/.test(e.key || "") || ((!e.key || e.key === "Unidentified") && e.keyCode >= 173 && e.keyCode <= 179); }
     function keydown(e) {
+      if (mediaKey(e)) return;
       if (window.CouchDetail && window.CouchDetail.isOpen() && !(sheet && sheet.apps)) { e.preventDefault(); e.stopPropagation(); window.CouchDetail.keydown(e); return; }
       // trying it in the designer: Back with nothing open goes back to editing
       if (!sheet && DESIGNER && backKey(e) && shown()) { e.preventDefault(); e.stopPropagation(); try { window.parent.postMessage({ type: "couchtv:exit-remote" }, location.origin); } catch (x) {} return; }
@@ -3347,6 +3351,7 @@
       }
     }
     function keyup(e) {
+      if (mediaKey(e)) return;
       if (sheet && sheet.apps) { if (okKey(e)) { e.preventDefault(); e.stopPropagation(); asKeyup(); } return; }
       if (okSwallow && okKey(e)) okLast = Date.now();
       if (window.CouchDetail && window.CouchDetail.isOpen() && !okDown) { e.preventDefault(); e.stopPropagation(); window.CouchDetail.keyup(e); return; }
@@ -3500,7 +3505,7 @@
     tidyBox: function (kind, st) { return tidyBox(kind, JSON.parse(JSON.stringify(obj(st)))); },
     colour: function (c) { return colour(c); },
     imgOk: function (u) { return imgOk(u); },
-    dataChanged: function (what, key) { key = JSON.stringify(key === undefined ? DATA_V + 1 : key); if (DATA_KEYS[what] === key) return; DATA_KEYS[what] = key; DATA_V++; if (D && ON) objects(D); },
+    dataChanged: function (what, key) { key = JSON.stringify(key === undefined ? DATA_V + 1 : key); if (DATA_KEYS[what] === key) return; DATA_KEYS[what] = key; DATA_V++; if (D && ON) objects(D); if (what === "music" && window.CouchDetail && window.CouchDetail.song) window.CouchDetail.song(wenv()); },
     // a weather widget that needs the forecast is on the home: the TV asks Open-Meteo for it
     // which of these widget kinds are on the home (air and surf ask their own free services only then)
     wantsKinds: function (kinds) { var on = {}; if (D && ON) list(D.objects).forEach(function (o) { o = obj(o); if (o.type === "widget") [o].concat(list(o.items)).forEach(function (it) { if (kinds.indexOf(obj(it).kind) >= 0) on[obj(it).kind] = 1; }); }); return Object.keys(on); },

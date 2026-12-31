@@ -574,7 +574,7 @@
       dur ? E("div", "cwd-pbar2", "", [bar]) : null, dur ? E("div", "cwd-row cwd-small", "justify-content:space-between;margin-top:10px", [tA, tB]) : null,
       E("div", "cwd-row", "margin-top:40px;align-items:center", [F(prev, send("prev"), "Previous"), F(playBtn, send("play", toggle), playing ? "Pause" : "Play"), F(next, send("next"), "Next"),
         E("div", "", "width:70px"), F(btn("volume-down", "", "cwd-round cwd-sm"), send("vol_down"), "Volume down"), F(btn("volume-up", "", "cwd-round cwd-sm"), send("vol_up"), "Volume up"), F(btn("mute", "", "cwd-round cwd-sm"), send("mute"), "Mute")])]);
-    S.body.appendChild(E("div", "cwd-row cwd-grow", "align-items:center", [E("div", "cwd-cover", m.art ? "background-image:" + kit().cssImg(m.art) : ""), info]));
+    S.body.appendChild(E("div", "cwd-row cwd-grow", "align-items:center", [E("div", "cwd-cover", m.art ? "background-image:" + kit().cssImg(m.art) : "display:flex;align-items:center;justify-content:center", m.art ? null : [ic("music", 220, "rgba(255,255,255,.5)")]), info]));
     S.start = 1;
   };
 
@@ -1305,6 +1305,20 @@
     open: open, close: function (now) { return close(now); }, isOpen: function () { return !!S; },
     current: function () { return S ? { name: S.name, kind: S.o.kind, stops: S.stops.length, focus: S.cur, focusName: S.stops[S.cur] ? S.stops[S.cur].el.getAttribute("data-name") : "" } : null; },
     keydown: keydown, keyup: keyup,
+    // the song changed, paused or got its cover: an open player is drawn again, the same button in focus
+    song: function (env) {
+      if (!S || S.name !== "player") return;
+      var bg = S.panel.querySelector(".cwd-artbg"), at = S.cur;
+      if (bg) S.panel.removeChild(bg);
+      while (S.body.firstChild) S.body.removeChild(S.body.firstChild);
+      S.stops = []; S.tick = null; S.lastMove = null; S.env = env;
+      B.player(S.o, env);
+      S.cur = clamp(at, 0, Math.max(0, S.stops.length - 1));
+      paint();
+      // the widget behind was drawn again too: hidden while its layer is open, as open() does
+      var w = document.querySelector('.cw-o[data-obj="' + String(S.id).replace(/[^A-Za-z0-9_-]/g, "") + '"] .cw');
+      if (w) { w.style.visibility = "hidden"; S.hidden = w; }
+    },
     // tests: press a direction or OK without a keyboard
     move: function (dx, dy) { return S ? (S.key && S.key([dx, dy], false)) || moveFocus(dx, dy) : false; },
     ok: function () { if (!S) return false; if (S.key && S.key(null, true)) return true; var s = S.stops[S.cur]; if (s && s.fn) s.fn(); return true; }

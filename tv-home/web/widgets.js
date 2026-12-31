@@ -2077,7 +2077,7 @@
       return;
     }
     var wide = b.w > b.h * 1.4, s = wide ? b.h - ed(b) : Math.min(b.w - ed(b), b.h * 0.55), big = b.w > 900;
-    var art = E("div", "", "width:" + px(s) + ";height:" + px(s) + ";border-radius:24px;background:#333 center/cover;flex:none;box-shadow:0 14px 40px rgba(0,0,0,.35);" + (m.art ? "background-image:" + cssImg(m.art) : ""));
+    var art = E("div", "", "width:" + px(s) + ";height:" + px(s) + ";border-radius:24px;background:#333 center/cover;flex:none;box-shadow:0 14px 40px rgba(0,0,0,.35);" + (m.art ? "background-image:" + cssImg(m.art) : "display:flex;align-items:center;justify-content:center"), m.art ? null : [ic("music", Math.round(s * 0.4), "rgba(255,255,255,.5)")]);   // no cover found: a note, not a blank box
     var btn = function (name, sz) { return E("div", "", "padding:10px;border-radius:50%;display:flex", [ic(name, sz, "currentColor", "solid")]); };
     var pct = m.dur ? clamp(m.pos / m.dur, 0, 1) : 0.38;
     // any size: a short wide box (one row of tiles tall) has the song and the artist only, a bit smaller
