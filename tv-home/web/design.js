@@ -369,8 +369,10 @@
   var GUEST_HIDES = ["keep", "keeprow", "upnext", "picks", "people", "agenda", "note", "list", "memory",
     "aircon", "scenes", "controls", "camera", "doorbell", "energy", "sensor", "battery", "pool", "speakers"];
   // a stack goes when any of its widgets would (its other widgets keep their settings by their place in it)
+  // a controls tile that names its own switches stays: those were picked for this room (a guest's own light and fan)
   function guestHides(o) {
     if (o.type === "smart") return true;
+    if (o.type === "widget" && o.kind === "controls" && list(obj(o.opts).switches).length) return false;
     if (o.type === "group") return list(o.controls).some(function (c) { return !obj(c).app; });
     return o.type === "widget" && (GUEST_HIDES.indexOf(o.kind) >= 0 || (o.kind === "stack" && list(o.items).some(function (it) { return GUEST_HIDES.indexOf(obj(it).kind) >= 0; })));
   }
@@ -1686,7 +1688,7 @@
     try { data = hooks.data ? hooks.data() : null; } catch (e) { data = null; }
     // sport: the design has a Scores widget (the Game Day preset), so its Up next is the game hero
     var sport = !!(D && list(D.objects).some(function (o) { o = obj(o); return o.type === "widget" && [o].concat(list(o.items)).some(function (it) { return obj(it).kind === "sports"; }); }));
-    return { demo: !!(FORCE_DEMO || DEMO_ON), preview: PREVIEW, card: IN_CARD, designer: DESIGNER, data: data, look: obj(D && D.look), sport: sport,
+    return { demo: !!(FORCE_DEMO || DEMO_ON), preview: PREVIEW, card: IN_CARD, designer: DESIGNER, guest: !DESIGNER && !!(hooks.guest && hooks.guest()), data: data, look: obj(D && D.look), sport: sport,
       edits: DESIGNER || PREVIEW ? null : editsOf,
       // each widget's own settings on this TV, by its id (app.js data().wset); none in the designer or a preview
       wset: DESIGNER || PREVIEW || FORCE_DEMO || DEMO_ON ? null : (data && data.wset) || null,
@@ -1860,7 +1862,10 @@
   function weatherKey() { var w = document.querySelector("#date .wx"); return w ? w.textContent : ""; }
   function objects(d) {
     var objs = list(d.objects).slice(0, 80), guest = !DESIGNER && !!(hooks.guest && hooks.guest());
-    if (guest && window.CouchDetail && window.CouchDetail.isOpen()) window.CouchDetail.close(true);   // it may be one of theirs
+    if (guest && window.CouchDetail && window.CouchDetail.isOpen()) {   // it may be one of theirs
+      var seen = obj(window.CouchDetail.object());
+      if (seen.type !== "widget" || guestHides(seen)) window.CouchDetail.close(true);
+    }
     ["back", "front"].forEach(function (side) {
       if (!layers[side]) {
         layers[side] = document.createElement("div");

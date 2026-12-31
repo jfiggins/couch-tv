@@ -2512,7 +2512,12 @@
       return q.controls.map(function (c, i) { var d = DEMO_HA.controls[i % DEMO_HA.controls.length]; return { entity: "demo." + i, name: c.name || d.name, ok: true, kind: d.kind, on: i % 2 === 0, icon: c.icon }; });
     }
     if (!ha.controls) return ha.controls;
-    return pickedOf(houseSafe(ha.controls.filter(function (c) { return c && c.entity; })), setting(o, env, "switches"));
+    return ctlPicked(houseSafe(ha.controls.filter(function (c) { return c && c.entity; })), o, env);
+  }
+  // the switches this tile names. In guest mode never the others: none of its own found leaves it empty
+  function ctlPicked(l, o, env) {
+    var want = setting(o, env, "switches");
+    return env.guest ? pickedOf(l, want).filter(function (c) { return [].concat(want || []).indexOf(c.entity) >= 0; }) : pickedOf(l, want);
   }
   // one switch in its own box: icon over name over state in a tall box, icon beside them in a short one;
   // each line fitted, the name left out whole (never cut) if it cannot fit
@@ -4235,7 +4240,7 @@
       athome: athome, listOf: listOf, wifiOf: wifiOf, guideOf: guideOf, guidePart: guidePart, agendaEvents: agendaEvents, memoryList: memoryList, memoryWeek: memoryWeek, mixed: mixed, guideIcon: guideIcon, qrNode: qrNode, demoEvents: demoEvents, evDay: evDay, dayStart: dayStart, hhmm: hhmm, EV_COL: EV_COL, yearsAgo: yearsAgo }
   };
   // the smart home and music widgets' readers, for their detail layers (widget-detail.js)
-  window.CouchWidgets.kit.ha = { haOf: haOf, controlsOf: controlsOf, ctlIcon: ctlIcon, ctlWord: ctlWord, speakersOf: speakersOf, airplayOf: airplayOf, apSpeakers: apSpeakers, pickedOf: pickedOf, houseSafe: houseSafe, opensHouse: opensHouse, spkWord: spkWord, spkSong: spkSong, sensorPick: sensorPick, sensorText: sensorText, SENSOR_MISSING: SENSOR_MISSING, sampleSensor: sampleSensor, poolOf: poolOf, poolRoles: poolRoles, C10_MODE: C10_MODE, spark: spark, hourBars: hourBars, kwh: kwh, ringWords: ringWords, coverOk: coverOk, stillWidth: stillWidth, SENSOR_ICON: SENSOR_ICON };
+  window.CouchWidgets.kit.ha = { haOf: haOf, controlsOf: controlsOf, ctlPicked: ctlPicked, ctlIcon: ctlIcon, ctlWord: ctlWord, speakersOf: speakersOf, airplayOf: airplayOf, apSpeakers: apSpeakers, pickedOf: pickedOf, houseSafe: houseSafe, opensHouse: opensHouse, spkWord: spkWord, spkSong: spkSong, sensorPick: sensorPick, sensorText: sensorText, SENSOR_MISSING: SENSOR_MISSING, sampleSensor: sampleSensor, poolOf: poolOf, poolRoles: poolRoles, C10_MODE: C10_MODE, spark: spark, hourBars: hourBars, kwh: kwh, ringWords: ringWords, coverOk: coverOk, stillWidth: stillWidth, SENSOR_ICON: SENSOR_ICON };
   // what the web widgets' detail layers share with them (widget-detail.js)
   window.CouchWidgets.webKit = { webOf: webOf, agoOf: agoOf, DEMO_NEWS: DEMO_NEWS, demoScores: demoScores, gameStatus: gameStatus, shortScore: shortScore, demoQuote: demoQuote, upDown: upDown, commuteOf: commuteOf, picksOf: picksOf, picksFor: picksFor };
 })();

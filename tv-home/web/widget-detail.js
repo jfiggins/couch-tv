@@ -694,7 +694,7 @@
       S.readAt = Date.now();
       S.api.ha("controls").then(function (r) {
         if (!S || !r || !r.ok) { if (S && !items) { items = []; draw(); msg("Home Assistant is not answering"); } return; }
-        items = H.pickedOf(H.houseSafe(r.controls || []), kit().setting(o, env, "switches")); draw();
+        items = H.ctlPicked(H.houseSafe(r.controls || []), o, env); draw();
       });
     };
     var draw = function () {
@@ -1311,7 +1311,7 @@
           msg: function (t) { if (S === mine) msg(t); }, close: function () { if (S === mine) close(); } }) || 0;
       };
     },
-    open: open, close: function (now) { return close(now); }, isOpen: function () { return !!S; },
+    open: open, close: function (now) { return close(now); }, isOpen: function () { return !!S; }, object: function () { return S ? S.o : null; },
     current: function () { return S ? { name: S.name, kind: S.o.kind, stops: S.stops.length, focus: S.cur, focusName: S.stops[S.cur] ? S.stops[S.cur].el.getAttribute("data-name") : "" } : null; },
     keydown: keydown, keyup: keyup,
     // the song changed, paused or got its cover: an open player is drawn again, the same button in focus

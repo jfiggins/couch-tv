@@ -1,0 +1,67 @@
+// Guest mode hides the smart home, except a lights and switches tile that names its own devices (a guest's own
+// light and fan). It shows only those, never the rest of the house, and its panel can stay open.
+// COUCHTV_PLAYWRIGHT=<folder with Playwright> node tests/test_guest_own_controls_browser.mjs
+import { createRequire } from "node:module";
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = path.resolve(path.join(path.dirname(fileURLToPath(import.meta.url)), ".."));
+let chromium;
+try { chromium = createRequire(path.join(process.env.COUCHTV_PLAYWRIGHT || process.cwd(), "package.json"))("playwright").chromium; }
+catch (e) { console.log("SKIP: Playwright is not installed (set COUCHTV_PLAYWRIGHT to a folder that has it)"); process.exit(0); }
+
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".jpg": "image/jpeg", ".woff2": "font/woff2" };
+const server = http.createServer((req, res) => {
+  const f = path.join(ROOT, path.normalize(decodeURIComponent(req.url.split("?")[0])));
+  if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; }
+  res.writeHead(200, { "content-type": TYPES[path.extname(f)] || "application/octet-stream" });
+  fs.createReadStream(f).pipe(res);
+});
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+const URL_ = "http://127.0.0.1:" + server.address().port + "/tv-home/web/index.html?mock=1";
+const box = (id, kind, x, opts) => ({ id, type: "widget", kind, x, y: 572, w: 460, h: 240, opts });
+const DESIGN = { v: 1, background: { colour: "#26303f" }, objects: [
+  box("own", "controls", 80, { label: "This room", switches: ["light.lounge"] }),
+  box("gone", "controls", 560, { switches: ["light.not_there"] }),
+  box("all", "controls", 1040, {}),
+  { id: "cam", type: "widget", kind: "camera", x: 80, y: 60, w: 640, h: 420 }] };
+
+const browser = await chromium.launch();
+let bad = 0;
+const ok = (c, m) => { if (!c) { bad++; console.log("FAIL " + m); } };
+for (const guest of [false, true]) {
+  const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  await page.goto(URL_ + "&reset=1");
+  await page.evaluate(([d, g]) => { localStorage.clear(); localStorage.setItem("tvdesigner.design", JSON.stringify(d)); if (g) localStorage.setItem("tvhome.guestmode", JSON.stringify({ enabled: true, apps: [] })); }, [DESIGN, guest]);
+  await page.goto(URL_ + "&design=local&ha=1");
+  await page.waitForFunction(() => { const e = document.querySelector('.cw-o[data-obj="own"] .cw-mod'); return e && window.CouchDetail; }, null, { timeout: 15000 });
+  await page.waitForTimeout(500);
+  const text = (id) => page.evaluate((i) => { const e = document.querySelector('.cw-o[data-obj="' + i + '"]'); return e ? e.textContent : null; }, id);
+  const mods = (id) => page.evaluate((i) => document.querySelectorAll('.cw-o[data-obj="' + i + '"] .cw-mod').length, id);
+  const w = "guest " + guest + ": ";
+  ok(await mods("own") === 1 && /This room.*Lounge/.test(await text("own")), w + "its own light only, " + await text("own"));
+  ok(guest ? await text("all") === null : await mods("all") > 1, w + "the tile with every device, " + await text("all"));
+  ok(guest ? await text("cam") === null : await text("cam") !== null, w + "the camera");
+  ok(guest ? await mods("gone") === 0 : await mods("gone") > 1, w + "a device that is gone never brings the others, " + await text("gone"));
+  await page.evaluate(() => { const s = window.CouchDesign.nav; for (let k = 0; k < 8 && s.current().id !== "own"; k++) s.move(k % 2 ? -1 : 0, k % 2 ? 0 : 1); });
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(900);
+  const names = () => page.evaluate(() => [...document.querySelectorAll(".cwd-toggle .cwd-mid")].map((e) => e.textContent));
+  ok((await names()).length === 1, w + "the panel lists its own light only, " + await names());
+  await page.evaluate(() => window.CouchDesign.dataChanged("test", Date.now()));
+  await page.waitForTimeout(700);
+  ok(await page.evaluate(() => window.CouchDetail.isOpen()), w + "the panel stays open when the home is drawn again");
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(500);
+  ok((await names()).length === 1, w + "and after a press, " + await names());
+  ok(!errors.length, w + "page errors " + errors.join("; "));
+  await page.close();
+}
+await browser.close();
+server.close();
+console.log(bad ? bad + " failed" : "ok: guest mode keeps a tile's own devices");
+process.exit(bad ? 1 : 0);
