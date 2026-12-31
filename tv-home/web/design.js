@@ -369,10 +369,12 @@
   var GUEST_HIDES = ["keep", "keeprow", "upnext", "picks", "people", "agenda", "note", "list", "memory",
     "aircon", "scenes", "controls", "camera", "doorbell", "energy", "sensor", "battery", "pool", "speakers"];
   // a stack goes when any of its widgets would (its other widgets keep their settings by their place in it)
-  // a controls tile that names its own switches stays: those were picked for this room (a guest's own light and fan)
+  // a controls tile that names its own switches stays: those were picked for this room (a guest's own light and fan);
+  // so does a sensor tile that names its own (the room's temperature)
   function guestHides(o) {
     if (o.type === "smart") return true;
     if (o.type === "widget" && o.kind === "controls" && list(obj(o.opts).switches).length) return false;
+    if (o.type === "widget" && o.kind === "sensor" && obj(o.opts).reading) return false;
     if (o.type === "group") return list(o.controls).some(function (c) { return !obj(c).app; });
     return o.type === "widget" && (GUEST_HIDES.indexOf(o.kind) >= 0 || (o.kind === "stack" && list(o.items).some(function (it) { return GUEST_HIDES.indexOf(obj(it).kind) >= 0; })));
   }
@@ -487,7 +489,9 @@
   // The smart home and music widgets: which of the TV's own Home Assistant things a widget shows,
   // named by entity id only (never a reading, a state or an address). A TV shows one only when it is
   // also named in that TV's config.json; anything else in a design is dropped here.
-  function haId(re) { return function (v) { return typeof v === "string" && v.length <= 80 && re.test(v) && !secretish(v) ? v : undefined; }; }
+  // Looked at word by word: Home Assistant joins area, device and reading into long names (32 letters and more in all).
+  // A key is one long word, still dropped.
+  function haId(re) { return function (v) { return typeof v === "string" && v.length <= 80 && re.test(v) && !secretish(v.replace(/_/g, ".")) ? v : undefined; }; }
   OPT.switches = function (v) { return SAN.list(v, 16, haId(/^(light|switch|fan|cover)\.[a-z0-9_]{1,64}$/)); };
   OPT.cam = haId(/^camera\.[a-z0-9_]{1,64}$/);
   OPT.reading = haId(/^sensor\.[a-z0-9_]{1,64}$/);
@@ -2735,7 +2739,7 @@
           if (wrap.style.visibility === "hidden" || wrap.style.display === "none") return;
           var root = wrap.querySelector(".cw");
           if (!root) return;
-          var inner = root.hasAttribute("data-stack") ? [] : [].slice.call(root.querySelectorAll("[data-act]")).filter(function (n) { return n !== root && n.offsetWidth > 0 && getComputedStyle(n).visibility !== "hidden"; });
+          var inner = root.hasAttribute("data-stack") ? [] : [].slice.call(root.querySelectorAll("[data-act]")).filter(function (n) { return n !== root && n.offsetWidth > 0 && drawn(n); });   // drawn: not fooled by the fade in, or the remote starts on the whole dock
           var s = { id: wrap.getAttribute("data-obj"), wrap: wrap, el: root, box: rectOf(root), inner: inner, grid: !!root.querySelector("[data-cols]") };
           if (!inner.length && !root.hasAttribute("data-act")) {
             // a widget only to look at, with settings of its own (a Countdown, the Welcome words): a stop on
