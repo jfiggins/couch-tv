@@ -65,7 +65,7 @@ export function usePageDrag(pagerRef, goTo, mode = 'content') {
     onPointerDown: (e) => {
       if (!e.isPrimary || (mode === 'content' && e.target.closest?.('.tabs'))) return;
       const el = pagerRef.current; if (!el) return;
-      const k = mode === 'thumb' ? el.clientWidth / Math.max(1, e.currentTarget.clientWidth / 2) : -1;
+      const k = mode === 'thumb' ? el.clientWidth / Math.max(1, e.currentTarget.clientWidth / (e.currentTarget.querySelectorAll('button').length || 2)) : -1;
       g.current = { x: e.clientX, y: e.clientY, t: e.timeStamp, start: el.scrollLeft, live: false, k, id: e.pointerId };
     },
     onPointerMove: (e) => {

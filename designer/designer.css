@@ -2,7 +2,7 @@
 *{box-sizing:border-box}
 body{margin:0;height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--text);font:14px/1.45 "Segoe UI",system-ui,sans-serif}
 header{display:flex;gap:8px;align-items:center;padding:10px 14px;background:var(--side);border-bottom:1px solid var(--line)}
-header strong{margin-right:10px;font-size:15px}.gap{flex:1}
+.gap{flex:1}#layouts{max-width:240px}#more{display:flex;gap:8px}#morebtn,#phone{display:none}
 button,select,input{font:inherit;color:inherit;background:#272b34;border:1px solid var(--line);border-radius:6px;padding:6px 11px}
 button{cursor:pointer}button:hover:not(:disabled){background:#323743}button:disabled{opacity:.4;cursor:default}
 button.main{background:var(--accent);color:#0b1524;border-color:transparent;font-weight:600}button.main:hover{background:#8cc1ff}
@@ -31,4 +31,18 @@ h2{font-size:14px;margin:0 0 10px}h3{font-size:12px;color:var(--dim);margin:16px
 .acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}.dim{color:var(--dim)}.full{width:100%}
 @media(max-width:900px){main{grid-template-columns:150px minmax(0,1fr) 230px}}
 .photos{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:12px}.photos button{padding:0;aspect-ratio:16/9;overflow:hidden;border:2px solid transparent}.photos button[aria-pressed=true]{border-color:var(--accent)}.photos img{width:100%;height:100%;object-fit:cover;display:block}
-dialog label{display:block;margin-bottom:10px;color:var(--dim)}dialog label input{display:block;margin-top:3px;color:var(--text)}dialog .bad{color:var(--bad)}dialog .bad:empty{display:none}
+/* a phone, or any narrow window: the TV on top, then the settings (or the tiles to add) under it */
+@media(max-width:760px){
+  body{height:100dvh;font-size:15px}
+  button,select,input{min-height:42px;font-size:16px}
+  header{flex-wrap:wrap;padding:8px 10px;gap:6px}#layouts{flex:1;min-width:0;max-width:none}header button{padding:6px 10px}#undo,#morebtn{min-width:44px}
+  #morebtn{display:block}#more{display:none}.more #more{display:flex;order:9;width:100%;overflow-x:auto}#more button{flex:none}#remote,header .gap{display:none}
+  main{display:flex;flex-direction:column}
+  #stage{flex:none;padding:0;overflow:visible}#tv{border-radius:0;max-width:calc(45dvh*16/9)}#bar,#notes{max-width:none;margin:0}#bar{padding:6px 12px;min-height:34px;font-size:13px}#notes{padding:0 12px 4px 28px;font-size:13px;max-height:54px;overflow:auto}
+  #phone{display:flex;gap:8px;padding:4px 12px 8px}#phone button{flex:1}#done{display:none}.picked #done{display:block}
+  aside{border:0!important;padding:12px 14px calc(16px + env(safe-area-inset-bottom));flex:1;min-height:0;overscroll-behavior:contain}
+  #add{display:none}.adding #add{display:block;order:3}.adding #props{display:none}
+  #palette button{display:inline-block;width:auto;margin:0 6px 6px 0}
+  .list button{min-width:42px;padding:2px}.row input[type=number]{width:84px}.row input[type=checkbox]{width:26px;min-height:26px}.row input[type=color]{height:42px}
+  .h{width:22px;height:22px;border-radius:50%}.h.nw{left:-12px;top:-12px}.h.ne{right:-12px;top:-12px}.h.sw{left:-12px;bottom:-12px}.h.se{right:-12px;bottom:-12px}
+}

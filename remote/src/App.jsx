@@ -165,6 +165,19 @@ export default function App() {
   const [cont, setCont] = useState(null);
   const [screens, setScreens] = useState([]);
   const [tab, setTab] = useState('remote');
+  // My designer (designer/) as a third tab, when this bridge has it. Once opened it stays loaded, so
+  // changes are still there after a trip to the remote. /?tab=design opens it (the app icon's shortcut).
+  const [canDesign, setCanDesign] = useState(false);
+  const [designUp, setDesignUp] = useState(false);
+  useEffect(() => { fetch('/designer/designer.js', { method: 'HEAD' }).then((r) => {
+    if (!r.ok) return;
+    setCanDesign(true);
+    const u = new URL(window.location.href);
+    if (u.searchParams.get('tab') !== 'design') return;
+    u.searchParams.delete('tab');
+    window.history.replaceState(window.history.state, '', u.pathname + u.search + u.hash);
+    setTab('design'); setDesignUp(true);
+  }).catch(() => {}); }, []);
   const [sheet, setSheet] = useState(null);
   // A link from the TV's phone Home settings page (/setup) opens one sheet: /#sheet=people, arrange, kids or more.
   useEffect(() => {
@@ -396,18 +409,23 @@ export default function App() {
   const tabsRef = useRef(null);
   // After the Duo closes (two panes back to one), or the width changes, put the pages back on the
   // tab that is showing, so the visible page and the active tab always agree.
+  const designOn = canDesign && !kidIds.includes(who);   // not for a kids profile, like Ask
+  const designing = designOn && tab === 'design';
+  useEffect(() => { if (tab === 'design' && canDesign && !designOn) setTab('remote'); }, [tab, canDesign, designOn]);
   useEffect(() => {
-    const el = pager.current; if (wide || !el) return;
+    tabsRef.current?.style.setProperty('--p', tab === 'design' ? (wide ? '1' : '2') : tab === 'watch' && !wide ? '1' : '0');
+    const el = pager.current; if (wide || !el || tab === 'design') return;
     el.scrollLeft = tab === 'watch' ? el.clientWidth : 0;
-    tabsRef.current?.style.setProperty('--p', tab === 'watch' ? '1' : '0');
-  }, [wide, w]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [wide, w, designing, designOn]); // eslint-disable-line react-hooks/exhaustive-deps
   const goTo = (t) => {
     tick(); const el = pager.current;
+    if (t === 'design' || designing || wide) { if (t === 'design') setDesignUp(true); setTab(t); return; }
     const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     if (el) el.scrollTo({ left: t === 'watch' ? el.clientWidth : 0, behavior: still ? 'auto' : 'smooth' });
     setTab(t);
   };
   const onPage = (e) => {
+    if (designing) return;
     const el = e.currentTarget; const p = el.scrollLeft / Math.max(1, el.clientWidth);
     tabsRef.current?.style.setProperty('--p', Math.min(1, Math.max(0, p)).toFixed(3));
     const t = p > 0.5 ? 'watch' : 'remote';
@@ -418,10 +436,11 @@ export default function App() {
   const pill = usePageDrag(pager, (t) => goTo(t), 'thumb');
   const dockDrag = usePageDrag(pager, (t) => goTo(t), 'content');
   const tabs = (
-    <nav ref={tabsRef} className="tabs glass" aria-label="Sections" {...pill}>
+    <nav ref={tabsRef} className={`tabs glass ${designOn && !wide ? 'three' : ''}`} aria-label="Sections" {...(designing || wide ? {} : pill)}>
       <span className="tabs-thumb" aria-hidden="true" />
-      <button className={tab === 'remote' ? 'on' : ''} aria-current={tab === 'remote'} onClick={() => goTo('remote')}><Ic.Remote size={18} /> {t('remote')}</button>
-      <button className={tab === 'watch' ? 'on' : ''} aria-current={tab === 'watch'} onClick={() => goTo('watch')}><Ic.Grid size={18} /> {t('watch')}</button>
+      <button className={tab === 'remote' || (wide && !designing) ? 'on' : ''} aria-current={tab === 'remote' || (wide && !designing)} onClick={() => goTo('remote')}><Ic.Remote size={18} /> {t('remote')}</button>
+      {!wide && <button className={tab === 'watch' ? 'on' : ''} aria-current={tab === 'watch'} onClick={() => goTo('watch')}><Ic.Grid size={18} /> {t('watch')}</button>}
+      {designOn && <button className={designing ? 'on' : ''} aria-current={designing} onClick={() => goTo('design')}><Ic.Screen size={18} /> Design</button>}
     </nav>
   );
 
@@ -447,27 +466,31 @@ export default function App() {
   );
   const watch = <Watch pull={pull} people={people} who={who || people[0]?.id || 'both'} recs={recs} cont={cont === undefined ? (recs === false ? false : recs?.continue) : cont} apps={apps} hidden={hidden} screens={screens} serviceName={serviceName} onPlay={onPlay} onRemove={onRemoveCont} onLaunch={onLaunch} onScreen={onScreen} wide={wide} />;
 
+  const designer = designUp && designOn && <iframe key="designer" className="designer" title="Design the TV's home screen" src="/designer/" hidden={!designing} />;
+
   return (
-    <div className={`app ${wide ? 'is-wide' : ''} ${offState ? 'is-off' : ''}`}>
+    <div className={`app ${wide ? 'is-wide' : ''} ${offState ? 'is-off' : ''} ${designing ? 'is-design' : ''} ${wide && designOn ? 'has-tabs' : ''}`}>
       <Backdrop image={artwork} colour={tint} off={dark} />
       {reach === false && !wide && tab === 'watch' && (
         <div className="banner glass" role="status"><Ic.Wifi size={18} /><span><b>{t('cant_reach')}</b> {t('home_wifi')}</span>
           <button onClick={() => { tick(); onRetry(); }}>{t('try_again')}</button></div>
       )}
       {wide ? (
-        <main className="split">{remote}<div className="watch-col">{watch}</div></main>
+        <main className="split">{!designing && <>{remote}<div className="watch-col">{watch}</div></>}</main>
       ) : (
         <main className="single">
-          <div ref={pager} className="pager" onScroll={onPage}>
+          <div ref={pager} className="pager" onScroll={onPage} inert={designing}>
             <section className="page" aria-label="Remote" inert={tab !== 'remote'}>{remote}</section>
             <section className="page watch-page" aria-label="Watch" inert={tab !== 'watch'}>{watch}</section>
           </div>
-          <div className="dock" {...dockDrag}>
-            {askOn && !kidIds.includes(who) && <AskButton onAsk={openAsk} quiet={Boolean(offState)} />}
+          <div className="dock" {...(designing ? {} : dockDrag)}>
+            {!designing && askOn && !kidIds.includes(who) && <AskButton onAsk={openAsk} quiet={Boolean(offState)} />}
             {tabs}
           </div>
         </main>
       )}
+      {wide && designOn && <div className="wide-tabs">{tabs}</div>}
+      {designer}
       {toast && <div key={toast.id} className={`toast glass ${toast.kind}`} role="status">{toast.text}</div>}
       {offer && (
         <div className="design-offer glass" role="dialog" aria-label={dsw('ask')}>

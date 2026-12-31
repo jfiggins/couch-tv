@@ -5,7 +5,7 @@
   const $ = id => document.getElementById(id), W = 1920, H = 1080, GRID = 20;
   const frame = $("frame"), over = $("over"), props = $("props");
   let design = { v: 1, objects: [] }, name = "", sel = null, ready = false, seq = 0, scale = 1, dirty = false, remote = false;
-  let undo = [], redo = [], last = "", savedAs = "", backgrounds = [];
+  let undo = [], redo = [], last = "", savedAs = "", backgrounds = [], onTv = "";   // onTv: the layout the TV has, as last heard
 
   // what can be added, with a size to start at
   const PALETTE = [
@@ -38,8 +38,9 @@
   const clone = x => JSON.parse(JSON.stringify(x)), clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const obj = id => design.objects.find(o => o.id === id), tv = () => frame.contentWindow;
   function say(t, bad) { $("status").textContent = t; $("status").style.color = bad ? "var(--bad)" : ""; }
+  // the bridge's /bridge/shim.js adds its password to these, and asks for it when it is missing
   async function api(path, opts) {
-    const r = await fetch("/api/" + path, Object.assign({ headers: { "X-Designer": "1" } }, opts)), j = await r.json();
+    const r = await fetch("/api/own/" + path, opts).catch(() => { throw new Error("Can't reach the bridge. Are you on your home network?"); }), j = await r.json();
     if (!r.ok) throw Object.assign(new Error(j.error || "Something went wrong"), { status: r.status }); return j;
   }
 
@@ -71,6 +72,14 @@
   new ResizeObserver(fit).observe($("tv"));
 
   // ---------- changes and undo ----------
+  // unsaved changes are also kept on this device: a phone may close the page at any time
+  const DRAFT = "own.designer.draft"; let draftTimer = 0, kept = true;
+  function draft() {
+    clearTimeout(draftTimer); draftTimer = 0;
+    try { if (dirty) localStorage.setItem(DRAFT, JSON.stringify({ name, design })); else localStorage.removeItem(DRAFT); kept = true; } catch (e) { kept = false; }
+  }
+  window.addEventListener("pagehide", draft);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) draft(); });
   function changed(opts) {   // opts.live: still dragging, so no undo step yet
     send(); drawBoxes();
     if (opts && opts.live) return;
@@ -80,7 +89,7 @@
     if (!(opts && opts.keepProps)) drawProps();
   }
   function step(from, to) { if (!from.length) return; to.push(last); last = from.pop(); design = JSON.parse(last); if (!obj(sel)) sel = null; dirty = last !== savedAs; send(); drawBoxes(); drawProps(); check(); buttons(); }
-  function buttons() { $("undo").disabled = !undo.length; $("redo").disabled = !redo.length; $("save").textContent = dirty ? "Save*" : "Save"; $("del").disabled = !name; }
+  function buttons() { clearTimeout(draftTimer); draftTimer = setTimeout(draft, 400); $("undo").disabled = !undo.length; $("redo").disabled = !redo.length; $("save").textContent = dirty ? "Save*" : "Save"; $("del").disabled = !name; if (!name && $("layouts").options.length) $("layouts").options[0].textContent = last === onTv ? "On the TV now" : "Not saved yet"; document.body.classList.toggle("picked", !!sel); }
   function load(d, n) {
     design = Object.assign({ v: 1 }, d); design.objects = design.objects || [];
     name = n || ""; sel = null; undo = []; redo = []; last = savedAs = JSON.stringify(design); dirty = false; send(); drawBoxes(); drawProps(); check(); buttons();
@@ -107,7 +116,7 @@
   over.addEventListener("pointerdown", e => {
     if (remote || e.button) return;
     const b = e.target.closest(".box"), corner = e.target.dataset.c;
-    sel = b ? b.dataset.id : null; drawBoxes(); drawProps();
+    sel = b ? b.dataset.id : null; adding(false); drawBoxes(); drawProps(); buttons();
     if (!b) return;
     const o = obj(sel), s = { x: o.x, y: o.y, w: o.w, h: o.h }, px = e.clientX, py = e.clientY; let moved = false;
     over.setPointerCapture(e.pointerId);
@@ -142,8 +151,10 @@
     const o = { id: kind + n, type: "widget", kind, x: Math.round(at.x), y: Math.round(at.y), w, h, opts: {}, style: ["clock", "date", "dock", "keeprow", "slideshow"].includes(kind) ? {} : { panel: "solid" } };
     if (kind === "myteams") o.opts.teams = ["mlb:cin", "mlb:tb", "nfl:cin", "nhl:tb"];
     if (kind === "dock" || kind === "appgrid") o.opts.apps = ["youtube", "netflix"];
-    design.objects.push(o); sel = o.id; changed();
+    design.objects.push(o); sel = o.id; adding(false); changed();
   }
+  // on a phone the tiles to add take the place of the settings
+  function adding(on) { document.body.classList.toggle("adding", on); $("addbtn").textContent = on ? "Close" : "Add a tile"; if (on) { sel = null; drawBoxes(); drawProps(); buttons(); } }
   function removeSel() { if (!obj(sel)) return; design.objects = design.objects.filter(o => o.id !== sel); sel = null; changed(); }
   function copySel() { const o = obj(sel); if (!o) return; const c = clone(o); let n = 1; while (obj(o.kind + n)) n++; c.id = o.kind + n; c.x = clamp(o.x + 40, 0, W - o.w); c.y = clamp(o.y + 40, 0, H - o.h); delete c.start; design.objects.push(c); sel = c.id; changed(); }
 
@@ -237,10 +248,11 @@
 
   // ---------- opening and saving ----------
   async function menu() {
-    const l = await api("layouts"), s = $("layouts");
-    s.replaceChildren(el("option", { value: "" }, name || "Not saved yet"), ...(l.saved.length ? [el("optgroup", { label: "Saved" }, ...l.saved.map(x => el("option", { value: "s:" + x.name }, x.name)))] : []), el("optgroup", { label: "Start from" }, ...l.starters.map(x => el("option", { value: "t:" + x }, x + " (starter)"))));
-    return l;
+    const l = await api("layouts"), s = $("layouts"), group = (label, key, list) => list.length ? [el("optgroup", { label }, ...list.map(x => el("option", { value: key + x }, x)))] : [];
+    s.replaceChildren(el("option", { value: "" }, name || (last === onTv ? "On the TV now" : "Not saved yet")), el("option", { value: "n:" }, "What's on the TV now"), ...group("Saved", "s:", l.saved), ...group("Start from", "t:", l.starters));
+    backgrounds = l.photos; return l;
   }
+  const starter = async n => (await fetch("starters/" + encodeURIComponent(n) + ".json")).json();
   // a small in-page question (never the browser's own pop-up)
   function ask(text, yes, field) {
     return new Promise(done => {
@@ -253,47 +265,39 @@
     let n = name;
     if (as || !n) { n = await ask("Name this layout", "Save", name || "Living room"); if (!n) return; }
     try {
-      if (n !== name && (await api("layouts")).saved.some(x => x.name.toLowerCase() === n.toLowerCase()) && !await ask("Replace the saved layout \u201c" + n + "\u201d?", "Replace")) return;
+      if (n !== name && (await api("layouts")).saved.some(x => x.toLowerCase() === n.toLowerCase()) && !await ask("Replace the saved layout \u201c" + n + "\u201d?", "Replace")) return;
       await api("layouts/" + encodeURIComponent(n), { method: "PUT", body: JSON.stringify(design) }); name = n; savedAs = last; dirty = false; buttons(); await menu(); say("Saved.");
     } catch (e) { say(e.message, true); }
   }
   // ---------- sending to the TV ----------
-  // asks once for the bridge's address and password; the local server keeps them, never this page
-  function connect(address, why) {
-    return new Promise(done => {
-      const a = el("input", { type: "text", value: address || "", placeholder: "192.168.1.20:5400", className: "full", required: true }), k = el("input", { type: "password", autocomplete: "off", "data-1p-ignore": "", "data-lpignore": "true", "data-bwignore": "", className: "full", required: true });   // password managers: leave this one alone
-      const note = el("p", { className: "bad", role: "alert" }, why || ""), go = el("button", { className: "main" }, "Connect"), d = el("dialog", {}, el("form", { onsubmit: async e => {
-        e.preventDefault(); go.disabled = true; note.textContent = "";
-        try { await api("tv", { method: "PUT", body: JSON.stringify({ address: a.value, key: k.value }) }); d.returnValue = "yes"; d.close("yes"); } catch (x) { note.textContent = x.message; go.disabled = false; k.select(); }
-      } }, el("p", {}, "Connect to the bridge that runs your TV. You only do this once."), el("label", {}, "Address", a), el("label", {}, "Password", k), el("p", { className: "dim" }, "The password is \u201cpairing_key\u201d in the bridge's config.json."), note, el("div", { className: "acts" }, go, el("button", { type: "button", onclick: () => d.close("no") }, "Cancel"))));
-      d.addEventListener("close", () => { const ok = d.returnValue === "yes"; d.remove(); done(ok); });
-      document.body.append(d); d.showModal(); (address ? k : a).focus();
-    });
-  }
+  // a layout with a name is saved as it is sent; one without stays on the TV, to open again from the list
   async function toTv() {
-    const b = $("send");
+    const b = $("send"), body = JSON.stringify(design), now = last;
     if (!design.objects.length) { say("Add a tile before sending.", true); return; }
-    b.disabled = true;
+    b.disabled = true; say("Sending to the TV\u2026");
     try {
-      const to = (await api("tv")).address;
-      if (!to && !await connect("")) return;
-      for (;;) {
-        say("Sending to the TV\u2026");
-        try { const r = await api("send", { method: "PUT", body: JSON.stringify(design) }); say(r.shown ? "On the TV now." : "Sent. The TV will show it the next time its home screen is open."); return; }
-        catch (e) { if (e.status !== 401) throw e; say(""); if (!await connect((await api("tv")).address, e.message)) return; }
-      }
+      if (name && dirty) await api("layouts/" + encodeURIComponent(name), { method: "PUT", body });
+      const r = await api("design", { method: "PUT", body });
+      onTv = savedAs = now; dirty = last !== savedAs; buttons(); await menu();
+      say(r.shown ? "On the TV now." : "Sent. The TV will show it the next time its home screen is open.");
     } catch (e) { say(e.message, true); } finally { b.disabled = false; }
   }
-  $("send").onclick = toTv;
+  $("send").onclick = toTv; $("addbtn").onclick = () => adding(!document.body.classList.contains("adding")); $("done").onclick = () => { sel = null; drawBoxes(); drawProps(); buttons(); };
+  $("morebtn").onclick = () => $("morebtn").setAttribute("aria-expanded", String(document.body.classList.toggle("more")));
   async function open(v) {
     if (dirty && !await ask("Leave without saving your changes?", "Leave them")) { $("layouts").value = ""; return; }
     const n = v.slice(2);
-    try { if (v[0] === "s") load(await api("layouts/" + encodeURIComponent(n)), n); else load(await (await fetch("starters/" + encodeURIComponent(n) + ".json")).json(), ""); await menu(); say(""); } catch (e) { say(e.message, true); }
+    try {
+      if (v[0] === "s") load((await api("layouts/" + encodeURIComponent(n))).design, n);
+      else if (v[0] === "t") load(await starter(n), "");
+      else { const d = (await api("design")).design; if (!d) { say("The TV has no layout of its own yet.", true); $("layouts").value = ""; return; } load(d, ""); onTv = last; }
+      await menu(); say("");
+    } catch (e) { say(e.message, true); }
   }
   $("layouts").onchange = e => { if (e.target.value) open(e.target.value); };
   $("save").onclick = () => save(false); $("saveas").onclick = () => save(true); $("undo").onclick = () => step(undo, redo); $("redo").onclick = () => step(redo, undo); $("remote").onclick = () => setRemote(!remote);
   $("del").onclick = async () => { if (name && await ask("Delete the saved layout \u201c" + name + "\u201d? What's on screen stays until you leave.", "Delete")) { try { await api("layouts/" + encodeURIComponent(name), { method: "DELETE" }); name = ""; savedAs = ""; dirty = true; buttons(); await menu(); say("Deleted."); } catch (e) { say(e.message, true); } } };
-  window.addEventListener("beforeunload", e => { if (dirty) e.preventDefault(); });
+  window.addEventListener("beforeunload", e => { draft(); if (dirty && !kept) e.preventDefault(); });
   document.addEventListener("keydown", e => {
     if (remote || document.querySelector("dialog")) return;
     const k = e.key.toLowerCase(), typing = /^(input|select|textarea)$/i.test(e.target.tagName);
@@ -309,9 +313,10 @@
 
   $("palette").append(...PALETTE.flatMap(g => [el("h3", {}, g[0]), ...g[1].map(k => el("button", { onclick: () => addTile(k[0], k[2], k[3]) }, k[1]))]));
   (async () => {
-    try { backgrounds = await api("backgrounds"); } catch (e) { /* none yet */ }
-    const l = await menu();
-    if (l.saved.length) load(await api("layouts/" + encodeURIComponent(l.saved[0].name)), l.saved[0].name); else load(await (await fetch("starters/Storm%20sunset.json")).json(), "");
+    await menu();
+    let d = null; try { d = JSON.parse(localStorage.getItem(DRAFT)); } catch (e) { /* none */ }
+    if (d && d.design && Array.isArray(d.design.objects)) { load(d.design, d.name); savedAs = ""; dirty = true; buttons(); say("Your unsaved changes are still here."); }
+    else { d = (await api("design")).design; load(d || await starter("Storm sunset"), ""); if (d) onTv = last; }
     await menu();
     // mock: no TV or bridge needed; weblive: real scores; unit=f and wx: sample weather in Fahrenheit
     frame.src = "/tv/index.html?mock=1&designer=1&weblive=1&ha=1&unit=f&wx=22,1&reset=1";

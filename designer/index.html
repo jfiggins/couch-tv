@@ -2,21 +2,23 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>TV home designer</title>
 <link rel="stylesheet" href="designer.css">
 </head>
 <body>
 <header>
-  <strong>TV home designer</strong>
   <select id="layouts" aria-label="Open a layout"></select>
-  <button id="save">Save</button>
-  <button id="saveas">Save as</button>
-  <button id="del" class="quiet">Delete layout</button>
+  <button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo">&#8630;</button>
+  <button id="morebtn" aria-expanded="false" aria-controls="more" aria-label="More">&#8943;</button>
+  <span id="more">
+    <button id="redo" title="Redo (Ctrl+Y)" aria-label="Redo">&#8631;</button>
+    <button id="save">Save</button>
+    <button id="saveas">Save as</button>
+    <button id="del" class="quiet">Delete layout</button>
+    <button id="remote">Try with remote</button>
+  </span>
   <span class="gap"></span>
-  <button id="undo" title="Ctrl+Z">Undo</button>
-  <button id="redo" title="Ctrl+Y">Redo</button>
-  <button id="remote">Try with remote</button>
   <button id="send" class="main">Send to TV</button>
 </header>
 <main>
@@ -26,8 +28,10 @@
     <div id="bar"><span id="status" role="status"></span><span class="gap"></span><label title="How much this layout asks of the TV">TV load <meter id="load" min="0" max="100" low="45" high="70" optimum="0"></meter> <span id="loadn"></span></label></div>
     <ul id="notes"></ul>
   </section>
+  <div id="phone"><button id="addbtn">Add a tile</button><button id="done">Done with this tile</button></div>
   <aside id="props"></aside>
 </main>
+<script src="/bridge/shim.js"></script>
 <script src="teams.js"></script>
 <script src="designer.js"></script>
 </body>

@@ -603,3 +603,13 @@ a.pill.glass:active { background: var(--glass-press); transition: none; }
 /* Widgets on this TV (Sheets.jsx PhonePage): one link per widget, opening the phone Home settings page at it */
 .widget-links { display: flex; flex-direction: column; gap: 8px; }
 .widget-links .arrange-open { margin: 0; }
+
+/* My designer (designer/), the third tab: a page of its own over the remote, above the tabs. */
+.tabs.three { grid-template-columns: 1fr 1fr 1fr; }
+.tabs.three .tabs-thumb { width: calc((100% - 6px) / 3); }
+.tabs.three button { padding: 0 14px; }
+.designer { position: absolute; z-index: 2; left: var(--sa-l); top: var(--sa-t); width: calc(100% - var(--sa-l) - var(--sa-r)); height: calc(100% - var(--sa-t) - var(--sa-b) - 72px); border: 0; background: #15171c; }
+.is-design .pager { visibility: hidden; }
+.has-tabs .split { padding-bottom: calc(var(--sa-b) + 62px); }
+.wide-tabs { position: absolute; z-index: 3; left: 50%; bottom: calc(var(--sa-b) + 10px); transform: translateX(-50%); }
+.kb-open .designer { height: calc(100% - var(--sa-t)); }

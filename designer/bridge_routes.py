@@ -1,37 +1,69 @@
-"""Send to TV, the bridge's side. The bridge loads it through bridge/private_routes.py (not in git):
+"""The designer, on the bridge. It is the Design tab of the phone remote, and /designer/ on its own.
+The bridge loads this through bridge/private_routes.py (not in git):
 
     import os, sys
     sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     from designer.bridge_routes import register
 
-PUT /api/own/design   a layout from the designer (needs the bridge's password): saved, then shown on the TV
-GET /own/design       the TV asks which layout it should be showing (tv-home/web/own/live.js)
+Everything under /api/ needs the bridge's password, like the rest of its API:
+GET            /api/own/layouts          the saved layouts, the ones to start from and the built-in photos
+GET PUT DELETE /api/own/layouts/<name>   one saved layout, kept in bridge/data/layouts/ (not in git)
+GET            /api/own/design           the layout the TV has now, with the apps as they were changed with the remote
+PUT            /api/own/design           Send to TV: saved, then shown on the TV
+Open, and with nothing private in it:
+GET            /designer/...             the designer's own files
+GET            /own/design               the TV asks which layout it should be showing (tv-home/web/own/live.js)
 """
 import asyncio
 import json
 import os
+import re
 import shutil
 import time
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+SAVED = os.path.join(ROOT, "bridge", "data", "layouts")
+PAGES = re.compile(r"^(|[a-z]+\.(html|css|js)|starters/[A-Za-z0-9 _-]+\.json)$")    # never this file or a saved layout
+NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _-]{0,48}$")
+TILE, APP = re.compile(r"^[A-Za-z0-9_-]{1,60}\|[a-z]{1,20}$"), re.compile(r"^[A-Za-z0-9_.:-]{1,80}$")
 MAX = 4_000_000    # config._design's own limit
 WAIT_S = 25        # how long a send waits for the TV to say it is showing the layout
 
 
+def names(folder, end):
+    return sorted(f for f in os.listdir(folder) if f.endswith(end)) if os.path.isdir(folder) else []
+
+
+def write(path, design):
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(design, f, indent=1)
+    os.replace(path + ".tmp", path)
+
+
+def remote_apps(text):
+    """{"<tile id>|<kind>": [app ids]} from the TV, or None when it is anything else."""
+    try:
+        d = json.loads(text or "")
+        if len(d) <= 60 and all(TILE.match(k) and len(v) <= 16 and all(APP.match(a) for a in v) for k, v in d.items()):
+            return d
+    except (ValueError, TypeError, AttributeError, RecursionError):
+        pass
+    return None
+
+
 def register(app, bridge):
-    config, shown = bridge.config, {}    # shown: tv id -> the layout that TV last said it has
+    config, web = bridge.config, bridge.web
+    shown, docks = {}, {}    # tv id -> the layout that TV last said it has, and the apps changed on it with the remote
+    files, logos = bridge.static_handler(HERE, "Designer"), bridge.static_handler(os.path.join(ROOT, "remote", "src", "app-logos"), "App logos")
+    fresh = {"Cache-Control": "no-store"}
 
-    async def which(request):
-        tv, have = bridge._current.get(), request.query.get("have", "")
-        t, who = bridge.TVS[tv], (request.remote or "").removeprefix("::ffff:")
-        if have and who in {getattr(t, "ip", None), getattr(t, "fallback_ip", None)}:   # only the TV itself counts
-            shown[tv] = have[:20]
-        return bridge.web.json_response({"sent": (config.TV_DESIGNS.get(tv) or {}).get("sent", "")}, headers={"Cache-Control": "no-store"})
+    async def page(request):
+        if not PAGES.match(request.match_info["path"]):
+            raise web.HTTPNotFound()
+        return await files(request)
 
-    async def send(request):
-        tv = bridge._current.get()
-        path = (config.CONFIG.get("tv_designs") or {}).get(tv)
-        if not isinstance(path, str):
-            raise bridge.ApiError(409, 'config.json needs "tv_designs": {"%s": "<path to a layout file>"} first.' % tv)
+    async def read(request):
         raw = b""
         async for part in request.content.iter_any():
             raw += part
@@ -43,16 +75,66 @@ def register(app, bridge):
             design = None
         if not isinstance(design, dict) or not isinstance(design.get("objects"), list) or not design["objects"]:
             raise bridge.ApiError(400, "That is not a layout, or it has no tiles.")
-        design = config._design(design)    # drops anything that looks like a link or markup
+        return design
+
+    def saved(request):
+        name = request.match_info["name"]
+        if not NAME.match(name):
+            raise bridge.ApiError(400, "Use letters, numbers, spaces, - and _ in the name.")
+        return os.path.join(SAVED, name + ".json")
+
+    async def layouts(request):
+        mine = sorted(names(SAVED, ".json"), key=lambda f: -os.path.getmtime(os.path.join(SAVED, f)))
+        return web.json_response({"ok": True, "saved": [f[:-5] for f in mine], "starters": [f[:-5] for f in names(os.path.join(HERE, "starters"), ".json")],
+                                  "photos": ["backgrounds/" + f for f in names(os.path.join(bridge.LAUNCHER_DIR, "backgrounds"), ".jpg")]}, headers=fresh)
+
+    async def one(request):
+        path = saved(request)
+        if request.method == "PUT":
+            design = await read(request)
+            os.makedirs(SAVED, exist_ok=True)
+            write(path, design)
+        elif not os.path.isfile(path):
+            raise bridge.ApiError(404, "There's no saved layout by that name.")
+        elif request.method == "DELETE":
+            os.remove(path)
+        else:
+            with open(path, encoding="utf-8") as f:
+                return web.json_response({"ok": True, "design": json.load(f)}, headers=fresh)
+        return bridge.ok()
+
+    async def now(request):
+        tv = bridge._current.get()
+        design = json.loads(json.dumps(config.TV_DESIGNS.get(tv)))
+        for o in (design or {}).get("objects", []):
+            apps = docks.get(tv, {}).get("%s|%s" % (o.get("id"), o.get("kind")))
+            if apps:
+                o.setdefault("opts", {})["apps"] = apps
+        return web.json_response({"ok": True, "design": {k: v for k, v in design.items() if k not in ("sent", "owner_config")} if design else None}, headers=fresh)
+
+    async def which(request):
+        tv, have = bridge._current.get(), request.query.get("have", "")
+        t, who = bridge.TVS[tv], (request.remote or "").removeprefix("::ffff:")
+        if have and who in {getattr(t, "ip", None), getattr(t, "fallback_ip", None)}:   # only the TV itself counts
+            shown[tv] = have[:20]
+            apps = remote_apps(request.query.get("apps"))
+            if apps is not None:    # not said while the TV's page is still loading
+                docks[tv] = apps
+        return web.json_response({"sent": (config.TV_DESIGNS.get(tv) or {}).get("sent", "")}, headers=fresh)
+
+    async def send(request):
+        tv = bridge._current.get()
+        path = (config.CONFIG.get("tv_designs") or {}).get(tv)
+        if not isinstance(path, str):
+            raise bridge.ApiError(409, 'config.json needs "tv_designs": {"%s": "<path to a layout file>"} first.' % tv)
+        design = config._design(await read(request))    # drops anything that looks like a link or markup
         if not design:
             raise bridge.ApiError(400, "The TV can't use that layout.")
         design.update(owner_config=True, sent=str(int(time.time() * 1000)))
         path = os.path.expanduser(path)
         if os.path.isfile(path):
             shutil.copyfile(path, path + ".bak")    # the layout before this one
-        with open(path + ".tmp", "w", encoding="utf-8") as f:
-            json.dump(design, f, indent=1)
-        os.replace(path + ".tmp", path)
+        write(path, design)
         config.TV_DESIGNS[tv] = design
         for _ in range(WAIT_S * 2):
             if shown.get(tv) == design["sent"]:
@@ -60,5 +142,16 @@ def register(app, bridge):
             await asyncio.sleep(0.5)
         return bridge.ok(shown=shown.get(tv) == design["sent"])
 
-    app.router.add_get("/own/design", which)
-    app.router.add_put("/api/own/design", send)
+    async def slash(request):
+        raise web.HTTPFound("/designer/")
+
+    r = app.router
+    r.add_get("/designer", slash)
+    r.add_get("/designer/{path:.*}", page)
+    r.add_get("/remote/src/app-logos/{path:.*}", logos)    # where the TV page's sample mode looks for app icons
+    r.add_get("/api/own/layouts", layouts)
+    for method in ("GET", "PUT", "DELETE"):
+        r.add_route(method, "/api/own/layouts/{name}", one)
+    r.add_get("/api/own/design", now)
+    r.add_put("/api/own/design", send)
+    r.add_get("/own/design", which)
