@@ -54,7 +54,7 @@ Other TVs: [Will it work on my TV?](#will-it-work-on-my-tv)
 
 ## Updates
 
-The newest release is **0.13.46**, on [the Releases page](https://github.com/Seagey/couch-tv/releases): six more wallpapers ([details](docs/UPDATES.md#30-december-2026-release-01346-six-more-wallpapers)).
+The newest release is **0.13.49**, on [the Releases page](https://github.com/Seagey/couch-tv/releases): the home comes back after an update ([details](docs/UPDATES.md#31-december-2026-release-01349-the-home-comes-back-after-an-update)).
 
 Every change, with credits: [docs/UPDATES.md](docs/UPDATES.md).
 
@@ -298,7 +298,7 @@ gains a permission these tables do not explain.
 | `BLUETOOTH` | On install, Android 11 and older only | The same Batteries widget, on older Android: lists the paired remotes and controllers |
 | `REQUEST_INSTALL_PACKAGES` | Android asks you once | Updates: hands a new release to Android's installer, which always asks the person at the TV first |
 | `REQUEST_DELETE_PACKAGES` | On install | Hold OK on an app, Uninstall: opens Android's own remove dialog, which always asks first |
-| `WRITE_SECURE_SETTINGS` | By `apply.sh`, on a Fire TV only | Keeps the Home button watch switched on after updates and restarts |
+| `WRITE_SECURE_SETTINGS` | By `apply.sh`, on a Fire TV only | Keeps the Home button watch switched on after updates and restarts. The **Keep debugging on** switch (Home settings, This TV) also needs this permission. That switch starts on. To keep debugging off, turn the switch off before you turn debugging off. While the switch is on, the home turns USB debugging back on whenever it finds USB debugging off. It does the same for Wireless debugging if it has seen Wireless debugging on before. The home checks every minute while it runs |
 | `WRITE_SETTINGS` | By `apply.sh` | The screensaver quick button shortens the screen timeout for a moment so the TV starts its own screensaver |
 | `RECEIVE_BOOT_COMPLETED` | On install | Puts the Home button watch back after a restart or an update |
 

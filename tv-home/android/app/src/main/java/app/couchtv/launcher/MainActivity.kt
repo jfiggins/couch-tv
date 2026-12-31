@@ -78,6 +78,7 @@ class MainActivity : Activity() {
             field = value
             if (!value) wakeFrame = null
         }
+    private var pageGone = false   // the page's process went while the home was not in front: onResume starts it again
     private var pageDrawn = false   // the page is on screen, its last pictures may still be loading (pageReady waits for those)
     private var webTurn = 0         // which showWeb a slow page's timer belongs to
     private var loadFailed = false
@@ -327,6 +328,8 @@ class MainActivity : Activity() {
         super.onResume()
         resumed = true
         aerialLayer?.setResumed(true)
+        // the page was dropped while another app was in front (onRenderProcessGone): start it before the cover comes off
+        if (pageGone) { pageGone = false; connect() }
         uncoverWhenDrawn()
         WakeReturn.oursResumed(this)
         WakeMask.homeChanged()
@@ -376,6 +379,7 @@ class MainActivity : Activity() {
         spotifyPush = null
         aerialLayer?.release(); aerialLayer = null
         runCatching { unregisterReceiver(packageChanged) }
+        main.removeCallbacks(rewarm)
         runCatching { unregisterReceiver(screenOnReceiver) }
         runCatching { contentResolver.unregisterContentObserver(watchNextChanged) }
         super.onDestroy()
@@ -946,12 +950,14 @@ class MainActivity : Activity() {
             }
 
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-                // The page crashed or was killed for memory. Drop it and start again.
+                // The page crashed or was killed for memory. Drop it, and start it again once the home is in
+                // front: started behind another app, a new page takes its 64 to 97 MB back (#292) just when
+                // Android is short of memory. onResume starts it.
                 root.removeView(view)
                 view.destroy()
                 web = null
                 pageReady = false
-                connect()
+                if (resumed) connect() else pageGone = true
                 return true
             }
         }
@@ -1174,10 +1180,15 @@ class MainActivity : Activity() {
                     put("package", ai.packageName)
                     put("label", label)
                     put("hasBanner", ai.banner != 0 || ai.applicationInfo.banner != 0)
+                    if (ai.packageName in otherPkgs) put("other", true)
                 })
             }
             return out.toString()
         }
+
+        /** This app can list apps not made for TV: the page shows the switch only then. */
+        @JavascriptInterface
+        fun otherApps(): Boolean = true
 
         @JavascriptInterface
         fun launch(pkg: String): Boolean = launchPackage(pkg)
@@ -1581,7 +1592,7 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun keep(key: String, value: String) {
             getSharedPreferences("page", MODE_PRIVATE).edit().putString(key, value).apply()
-            if (key == "tvhome.order.tv") choicesSaved()
+            if (key == "tvhome.order.tv" || key == OtherApps.SETTINGS_KEY) choicesSaved()
         }
 
         @JavascriptInterface
@@ -2106,8 +2117,15 @@ class MainActivity : Activity() {
         }
     }
     private val packageChanged = object : android.content.BroadcastReceiver() {
-        override fun onReceive(c: android.content.Context, i: Intent) { io.execute { warmApps() } }
+        override fun onReceive(c: android.content.Context, i: Intent) {
+            // an updated app's pictures are drawn again: the copies in memory stayed until a restart
+            i.data?.schemeSpecificPart?.let { banners.remove(it); icons.remove(it) }
+            // one app update sends REMOVED, ADDED and REPLACED: the apps are read once, after the last of them
+            main.removeCallbacks(rewarm)
+            main.postDelayed(rewarm, REWARM_MS)
+        }
     }
+    private val rewarm = Runnable { io.execute { warmApps() } }
     /** Android's Watch Next rows as the page last asked for them (JSON), kept up to date off the page's thread. */
     @Volatile private var watchNextCache: String? = null
     private val watchNextChanged = object : android.database.ContentObserver(main) {
@@ -2119,39 +2137,59 @@ class MainActivity : Activity() {
 
     private fun appList(): List<Pair<ResolveInfo, String>> = appCache ?: synchronized(this) { appCache ?: buildAppList().also { appCache = it } }
 
+    /** The Fire TV defaults and home.show_packages: listed with only a LAUNCHER entry, whatever the switch and the order say. */
+    private fun alwaysShown(): Set<String> {
+            val pkgs = mutableSetOf("com.amazon.venezia", "com.audible.application.firetv")
+            val shown = runCatching {
+                prefs.getString("config", null)?.let { JSONObject(it).optJSONObject("home")?.optJSONArray("show_packages") }
+            }.getOrNull()
+            if (shown != null) for (i in 0 until shown.length()) shown.optString(i).takeIf { it.isNotEmpty() }?.let(pkgs::add)
+            return pkgs
+    }
+
     /** Some apps declare only LAUNCHER: add the Fire TV defaults and the user's explicit choices. */
     private fun launcherOnlyApps(): Set<String> {
-            val launcherPkgs = mutableSetOf("com.amazon.venezia", "com.audible.application.firetv")
+            val launcherPkgs = alwaysShown().toMutableSet()
             val savedOrder = runCatching {
                 val raw = getSharedPreferences("page", MODE_PRIVATE).getString("tvhome.order.tv", null)
                 raw?.let { org.json.JSONObject(it).optJSONArray("packages") }
             }.getOrNull()
-            val shown = runCatching {
-                prefs.getString("config", null)?.let { JSONObject(it).optJSONObject("home")?.optJSONArray("show_packages") }
-            }.getOrNull()
-            listOfNotNull(savedOrder, shown).forEach { packages ->
-                for (i in 0 until packages.length()) packages.optString(i).takeIf { it.isNotEmpty() }?.let(launcherPkgs::add)
-            }
+            if (savedOrder != null) for (i in 0 until savedOrder.length()) savedOrder.optString(i).takeIf { it.isNotEmpty() }?.let(launcherPkgs::add)
             return launcherPkgs
     }
 
+    /** Home settings, Apps, Show apps not made for TV (ST.other_apps, off unless switched on): the page's own copy of its settings. */
+    private fun otherAppsOn(): Boolean = OtherApps.on(getSharedPreferences("page", MODE_PRIVATE).getString(OtherApps.SETTINGS_KEY, null))
+
     /** The choices the app list was read with. */
     @Volatile private var listedChoices: Set<String>? = null
+    @Volatile private var listedOthers = false
+    /** The packages in the list only because of that switch: the page keeps them out of the dock and off the New dots. */
+    @Volatile private var otherPkgs: Set<String> = emptySet()
 
     /** The app order or the settings were saved: read the apps again if an app was picked that the list was not read with. */
     private fun choicesSaved() {
-        io.execute { if (appCache != null && launcherOnlyApps() != listedChoices) warmApps() }
+        io.execute {
+            if (appCache == null) return@execute
+            val switched = otherAppsOn() != listedOthers
+            if (switched || launcherOnlyApps() != listedChoices) warmApps(tellPage = switched)
+        }
     }
 
     /** Reads the installed apps and their labels: slow (30 apps on a Fire TV take a while), so never on the page's thread while a copy exists. */
     private fun buildAppList(): List<Pair<ResolveInfo, String>> = run {
             val q = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER)
             val launcherPkgs = launcherOnlyApps()
+            val others = otherAppsOn()
             listedChoices = launcherPkgs
-            val extra = launcherPkgs.flatMap {
-                packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(it), 0)
-            }
-            (packageManager.queryIntentActivities(q, 0) + extra)
+            listedOthers = others
+            val tv = packageManager.queryIntentActivities(q, 0)
+            val phone = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val extra = if (others) packageManager.queryIntentActivities(phone, 0)
+                .filter { it.activityInfo.packageName in launcherPkgs || OtherApps.opens(this, it.activityInfo) }
+            else launcherPkgs.flatMap { packageManager.queryIntentActivities(Intent(phone).setPackage(it), 0) }
+            otherPkgs = if (others) OtherApps.added(tv.map { it.activityInfo.packageName }, extra.map { it.activityInfo.packageName }, alwaysShown()) else emptySet()
+            (tv + extra)
                 .filter { it.activityInfo.packageName != packageName }
                 .distinctBy { it.activityInfo.packageName }
                 .map { it to it.loadLabel(packageManager).toString() }
@@ -2159,22 +2197,30 @@ class MainActivity : Activity() {
     }
 
     /** Builds the app list and every banner ahead of time, so the page never waits for them. */
-    private fun warmApps() {
+    private fun warmApps(tellPage: Boolean = false) {
         // The fresh list replaces the old one in a single step: emptying the cache first made the page's
         // synchronous TV.apps() wait for the whole rescan, and on a Fire TV Cube that held the page for
         // seconds right after every return to the home (a Chromium trace showed 6 s key latency).
         val fresh = buildAppList()
         appCache = fresh
+        if (tellPage) main.post { js("window.tv && tv.appsChanged && tv.appsChanged()") }
         fresh.forEach { bannerImage(it.first.activityInfo.packageName) }
+        // only each listed app's banner for its installed version stays: older versions and removed apps' banners go
+        runCatching { DrawnArt.sweep(java.io.File(filesDir, "banners"), fresh.map { bannerFile(it.first.activityInfo.packageName).name }.toSet()) }
+    }
+
+    /** Where the app's banner is kept, by the app's update time, so an update draws it again. */
+    private fun bannerFile(pkg: String): java.io.File {
+        val version = try { packageManager.getPackageInfo(pkg, 0).lastUpdateTime } catch (e: Exception) { 0L }
+        return java.io.File(java.io.File(filesDir, "banners").apply { mkdirs() }, "$pkg-$version-v4.jpg")
     }
 
     /** The app's TV banner as a JPEG: memory, then disk, then drawn fresh. */
     private fun bannerImage(pkg: String): ByteArray? {
         banners[pkg]?.let { return it }
         val ri = tvApps().firstOrNull { it.activityInfo.packageName == pkg } ?: return null
-        val version = try { packageManager.getPackageInfo(pkg, 0).lastUpdateTime } catch (e: Exception) { 0L }
-        val file = java.io.File(java.io.File(filesDir, "banners").apply { mkdirs() }, "$pkg-$version-v4.jpg")
-        val bytes = if (file.exists()) file.readBytes() else bannerBytes(ri)?.also { file.writeBytes(it) }
+        val file = bannerFile(pkg)
+        val bytes = DrawnArt.read(file) ?: bannerBytes(ri)?.also { b -> runCatching { DrawnArt.write(file, pkg, b) } }
         if (bytes != null) banners[pkg] = bytes
         return bytes
     }
@@ -2910,6 +2956,7 @@ class MainActivity : Activity() {
 
     private fun start(i: Intent): Boolean = try {
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        UpdateReturn.forget(this)   // an app opened while an update goes in stays in front
         postLaunch { startActivity(i, openAnim()) }
         true
     } catch (e: Exception) {
@@ -3013,11 +3060,8 @@ class MainActivity : Activity() {
         // cost the first frame of a home started again tens of ms of a busy CPU
         val version = try { packageManager.getPackageInfo(pkg, 0).lastUpdateTime } catch (e: Exception) { 0L }
         val file = java.io.File(java.io.File(filesDir, "icons").apply { mkdirs() }, "$pkg-$version-v1.png")
-        if (file.length() > 0) runCatching { file.readBytes() }.getOrNull()?.let { icons[pkg] = it; return it }
-        return iconDrawn(pkg)?.also { b -> runCatching {
-            file.parentFile?.listFiles()?.filter { it.name.startsWith("$pkg-") && it.name != file.name }?.forEach { it.delete() }
-            val tmp = java.io.File(file.path + ".tmp"); tmp.writeBytes(b); if (!tmp.renameTo(file)) tmp.delete()
-        } }
+        DrawnArt.read(file)?.let { icons[pkg] = it; return it }
+        return iconDrawn(pkg)?.also { b -> runCatching { DrawnArt.write(file, pkg, b) } }
     }
 
     private fun iconDrawn(pkg: String): ByteArray? {
@@ -3223,6 +3267,7 @@ class MainActivity : Activity() {
         private const val FIRE_LIVE_TV = "com.amazon.tv.livetv"
         private const val MAX_PHOTOS = 50   // same as MAX_PHOTOS in tv-home/web/app.js and bridge/server.py
         private const val RETRY_MS = 15_000L
+        private const val REWARM_MS = 1_500L   // app changes this close together are read as one
         private const val OFFLINE_RETRY_MS = 60_000L   // looking for the bridge while the saved copy shows
         private const val OFFLINE_HOST = "home.tvos.invalid"
         private const val BUNDLED = "www/tv"   // the built-in copy, in the app's assets

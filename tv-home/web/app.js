@@ -414,6 +414,8 @@
     return !grid || /[?&]old-engine\b/.test(Q);
   })();
   document.documentElement.classList.toggle("old-engine", OLD_ENGINE);
+  // no blur (WebViews before Chrome 76): app.css gives even the Glass panels a near solid ground there
+  var NO_BLUR = !(window.CSS && window.CSS.supports && (window.CSS.supports("backdrop-filter", "blur(1px)") || window.CSS.supports("-webkit-backdrop-filter", "blur(1px)")));
 
   // What this TV keeps for itself (app order, people order, new apps, the look). Written to the
   // page's storage and to the launcher (TVOS.keep), so the live page and the saved copy share it.
@@ -1256,6 +1258,7 @@
     if (!SCENES.length) SCENES = [SCENE_LIB[0]];
     SCENE_MS = Math.max(5, parseInt(ST.scene_seconds || HOME.scene_seconds, 10) || 20) * 1000;
     SUN_SYNC = typeof ST.sun_sync === "boolean" ? ST.sun_sync : !!HOME.sun_sync;
+    SHUFFLE = typeof ST.scene_shuffle === "boolean" ? ST.scene_shuffle : HOME.scene_shuffle === true;
     var people = CFG.people || [{ id: "person1", name: "Person 1" }, { id: "person2", name: "Person 2" }];
     // people added, renamed or removed in Home settings with no bridge to keep them
     var lst = kept("tvhome.people.list");
@@ -1412,6 +1415,9 @@
     if (!src) return;
     img.setAttribute("data-src", src);
     img.setAttribute("data-retry", String(n + 1));
+    // not drawn until a try loads: the browser would show its broken picture icon meanwhile (app.css)
+    img.classList.add("kw-wait");
+    if (!n) img.addEventListener("load", function () { img.classList.remove("kw-wait"); });
     setTimeout(function () {
       // the row was drawn again meanwhile, with a new picture (not isConnected: Chrome 53, webOS 4, lacks it)
       if (!document.documentElement.contains(img)) return;
@@ -1427,6 +1433,7 @@
     if (ban) {
       img.setAttribute("data-banner", "1");
       img.setAttribute("data-err", "kwgone");
+      img.classList.remove("kw-wait");
       img.classList.add("kw-banner");
       img.src = ban;
       return;
@@ -1466,7 +1473,7 @@
   }
   function save() {
     if (MOCK || PREVIEW || OFFLINE) return;
-    var j = JSON.stringify({ showsBy: data.showsBy, videosBy: data.videosBy, screens: data.screens, order: data.order });
+    var j = JSON.stringify({ showsBy: data.showsBy, videosBy: data.videosBy, screens: data.screens, order: data.order && data.order.design ? data.order.was : data.order });
     try { localStorage.setItem(CACHE_KEY, j); } catch (e) {}
     try { if (TV && TV.keep) TV.keep(CACHE_KEY, j); } catch (e) {}
   }
@@ -1578,6 +1585,27 @@
   }
   function bgPath(name, ext, builtIn) { var h = hiResSetting(); return "backgrounds/" + name + ((h === "always" || (HI_RES && h !== "off")) && builtIn !== false ? "@2x" : "") + ext; }
   var KEEP_PHOTO = false;   // Home settings, Look, Keep one photo (Classic): no rotation, same picture after a reload
+  // Home settings, Look, Shuffle (home.scene_shuffle): the Night scenes and the Classic photos take turns in a random
+  // order. Off unless chosen. A deck holds what is still to come this round, by id: after(id) only looks (the next
+  // scene is readied before its turn), shown(id) takes it out. An empty deck is dealt again without the one on screen,
+  // so each one shows before any comes round again, and never the same one twice in a row.
+  var SHUFFLE = false;
+  function shuffleDeck() {
+    var deck = [];
+    return {
+      after: function (id, ids) {
+        var left = function (x) { return x !== id && ids.indexOf(x) >= 0; };
+        if (!deck.some(left)) {
+          deck = ids.filter(left);
+          for (var i = deck.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), x = deck[i]; deck[i] = deck[j]; deck[j] = x; }
+        }
+        var from = deck.indexOf(id) + 1;   // still in the deck: its picture did not load, so on to the one after it
+        return deck.slice(from).concat(deck.slice(0, from)).filter(left)[0];
+      },
+      shown: function (id) { deck = deck.filter(function (x) { return x !== id; }); }
+    };
+  }
+  var sceneDeck = shuffleDeck(), photoDeck = shuffleDeck();
   var photo = 0, photoTimer = null, bgShown = null, bgLayer = 0, bgTicket = 0;
 
   function photoForHour(h) {   // sunrise in the morning, green by day, sunsets in the evening
@@ -1633,7 +1661,10 @@
 
   function nextPhoto() {
     if (KEEP_PHOTO || TUNE) return;
-    photo = (photo + 1) % classicPhotos().length;
+    var list = classicPhotos(), keys = list.map(photoKey), now = keys[photo % list.length];
+    if (SHUFFLE) photoDeck.shown(now);
+    var to = SHUFFLE ? keys.indexOf(photoDeck.after(now, keys)) : -1;
+    photo = to >= 0 ? to : (photo + 1) % list.length;
     if (zone !== "shelf") showPhoto();
   }
 
@@ -1954,6 +1985,11 @@
     // a lost scene a fade is waiting for: that fade moves on by itself (showScene)
   }
   function nextFrom(i) {
+    if (SHUFFLE) {
+      var ids = SCENES.map(function (x) { return x.id; });
+      var to = ids.indexOf(sceneDeck.after(ids[i], ids.filter(function (id, k) { return !SCENES[k].lost; })));
+      return to >= 0 ? to : i;
+    }
     for (var k = 1; k <= SCENES.length; k++) if (!SCENES[(i + k) % SCENES.length].lost) return (i + k) % SCENES.length;
     return i;
   }
@@ -3034,6 +3070,7 @@
     if (TUNE) window.CouchTune.photo();   // its glass fades with the scene
     var date = $("date");
     var s = SCENES[i];   // read now: the list may be another one by then (tuneScenes)
+    sceneDeck.shown(s.id);
     date.classList.add("swap");
     setTimeout(function () {
       var root = document.documentElement, cls = " scene-" + sceneClass(s);
@@ -6368,7 +6405,7 @@
 
   // ---------------- apps ----------------
   function tucked(a) {
-    return TUCKED.indexOf(a.package) >= 0 || TUCKED_NAMES.test(a.appName || a.name || "");   // by the app's own name, not one you gave it
+    return a.other === true || TUCKED.indexOf(a.package) >= 0 || TUCKED_NAMES.test(a.appName || a.name || "");   // by the app's own name, not one you gave it
   }
   // Your own name and icon for an app tile (#320), from the hold-OK menu: Home settings keeps them by package,
   // ST.app_tiles = { "<package>": { name: "PS5", icon: "ps5" } }, so the bridge and the phone keep them with the
@@ -6514,7 +6551,9 @@
   // Night: a dock of the first ten apps (home.dock_size), then Settings, then More apps (which shows
   // everything). The order and the More apps line come from Arrange apps on the
   // phone, or from moving apps with the TV remote (hold OK), once one is saved.
-  function arrangeItems() {
+  // onScreen: with a Couch TV Studio design that sets the dock's apps, the line and the order are those
+  // of its dock (design.js dock), so moving an app starts from what the person sees.
+  function arrangeItems(onScreen) {
     var rest = shownApps().filter(function (a) { return a.package !== SETTINGS_PKG; });
     var screens = data.screens.map(function (sc) {
       return { kind: "screen", id: sc.id, name: sc.name, ready: sc.ready, note: sc.note, noteKey: sc.note_key, noteVars: sc.note_vars, package: "screen:" + sc.id };
@@ -6536,14 +6575,19 @@
       var above = o.packages.slice(0, o.line).filter(function (p) { return known.some(function (it) { return it.package === p; }); }).length;
       line = Math.min(DOCK_APPS, above);
     }
-    return { items: items, line: line };
+    if (onScreen && !(o && o.design) && typeof CouchDesign !== "undefined" && CouchDesign.on() && CouchDesign.ownApps()) {
+      var dock = CouchDesign.dock(items, items.slice(0, line), DOCK_APPS).filter(function (it) { return !CouchDesign.pulledOut(it); });
+      items = dock.concat(items.filter(function (it) { return dock.indexOf(it) < 0; }));
+      return { items: items, line: dock.length, max: CouchDesign.dockMax(DOCK_APPS), design: true };
+    }
+    return { items: items, line: line, max: (o && o.max) || DOCK_APPS };
   }
 
   function dockList() {
     var arr = arrangeItems();
     var list = expanded ? arr.items.slice() : arr.items.slice(0, arr.line);
     // a design's own dock: its apps in its order, without the ones it hides (design.js)
-    if (!expanded && typeof CouchDesign !== "undefined" && CouchDesign.on()) list = CouchDesign.dock(arr.items, list, DOCK_APPS);
+    if (!expanded && typeof CouchDesign !== "undefined" && CouchDesign.on()) list = CouchDesign.dock(arr.items, list, DOCK_APPS, data.order && data.order.design ? data.order.packages.slice(0, data.order.line) : null);
     var inTile = inputsTileItem();
     if (inTile) {
       if (!expanded && list.length >= DOCK_APPS) list = list.slice(0, DOCK_APPS - 1);   // it takes one place, like a pinned input
@@ -6573,15 +6617,21 @@
 
   // ---------------- moving apps with the TV remote ----------------
   // The arrangement as it is on screen, written down as a saved order, so it can be changed.
-  function materialise() {
-    var arr = arrangeItems();
+  // With a design on it is the design's dock (design: true), and the standard home's order waits in "was".
+  function materialise(standard) {
+    var arr = arrangeItems(!standard), was = data.order;
     data.order = { saved: true, line: arr.line, packages: arr.items.map(function (it) { return it.package; }) };
+    if (arr.design) { data.order.design = true; data.order.max = arr.max; data.order.was = was; }
+    else if (was && was.design) { data.order.design = true; data.order.max = was.max; data.order.was = was.was; }
     return arr;
   }
   // Saved through the bridge (the phone's Arrange apps reads the same order), or on this TV with no
   // bridge. A TV-only order is marked pending and handed to the bridge the next time it answers.
   function persistOrder() {
     var o = data.order;
+    // a design's dock is kept with the design's other app changes, on this TV only: the standard home,
+    // and the phone's Arrange apps, keep their own order
+    if (o.design) { CouchDesign.setDock(o.packages.slice(0, o.line)); data.order = o.was; return; }
     var local = { line: o.line, packages: o.packages, pending: true };
     keep("tvhome.order.tv", local);
     save();
@@ -6596,7 +6646,7 @@
   var hintTimer = null, hintFlash = "";
   function renderHint() {
     var text = hintFlash ||
-      (lift ? t("app_lift_hint") : NIGHT && expanded && zone === "grid" ? t("app_add_hint") : "");
+      (lift ? t("app_lift_hint") : NIGHT && expanded && zone === "grid" && !(typeof CouchDesign !== "undefined" && CouchDesign.on() && !CouchDesign.ownDock()) ? t("app_add_hint") : "");
     $("hint").textContent = text;
     $("hint").classList.toggle("on", !!text);
     document.documentElement.classList.toggle("hinting", !!text);
@@ -6633,6 +6683,8 @@
     amApp = a; amI = 0;
     amItems = [{ act: "move", label: t("ctx_move") }, { act: "hide", label: t("ctx_hide") },
       { act: "rename", label: t("ctx_rename") }, { act: "icon", label: t("ctx_icon") }];
+    // no Move in More apps with a design that hides the dock, or has its widgets in its place: there is nowhere to add the app
+    if (typeof CouchDesign !== "undefined" && CouchDesign.on() && expanded && !CouchDesign.ownDock()) amItems.shift();
     // Restart and Quit sit above Uninstall. They need the computer's bridge: it force stops the app over ADB.
     // The TV's own call for it only asks Android, which ignores it for most apps (tried on an Android 11
     // projector), so with no bridge the items are left out rather than offered and doing nothing.
@@ -6836,7 +6888,9 @@
   function startMove() {
     var a = gridItems[g];
     if (!a) return false;
-    var arr = arrangeItems();
+    // an app the design put out on the screen has its place there: it is not in the dock to be moved
+    if (typeof CouchDesign !== "undefined" && CouchDesign.on() && CouchDesign.pulledOut(a)) { paintFocus(); flash(t("stays_put", { name: a.name })); return true; }
+    var arr = arrangeItems(true);
     var idx = arr.items.map(function (it) { return it.package; }).indexOf(a.package);
     if (idx < 0) return false;
     if (!expanded) {
@@ -6861,7 +6915,7 @@
     // More apps: add it to the end of the dock; a full dock sends its last app behind More apps
     var o = materialise() && data.order, msg = t("now_home", { name: a.name });
     o.packages.splice(idx, 1);
-    if (o.line < DOCK_APPS) { o.packages.splice(o.line, 0, a.package); o.line += 1; }
+    if (o.line < (o.max || DOCK_APPS)) { o.packages.splice(o.line, 0, a.package); o.line += 1; }
     else {
       o.packages.splice(o.line - 1, 0, a.package);
       msg += " " + t("moved_more", { name: nameOf(o.packages[o.line]) });
@@ -6869,7 +6923,7 @@
     persistOrder();
     expanded = false;
     renderGrid();
-    g = o.packages.indexOf(a.package);
+    g = Math.max(0, gridItems.map(function (it) { return it.package; }).indexOf(a.package));
     paintFocus();
     homeFlash(msg);
     return true;
@@ -6906,7 +6960,7 @@
   function detectNew() {
     if (!data.apps.length) return;
     // The stores were never counted here before #169: leave them out so an update adds no New dot.
-    var pk = data.apps.filter(function (a) { return a.package !== SETTINGS_PKG && a.package !== "com.android.vending" && a.package !== "com.amazon.venezia"; })
+    var pk = data.apps.filter(function (a) { return !a.other && a.package !== SETTINGS_PKG && a.package !== "com.android.vending" && a.package !== "com.amazon.venezia"; })
       .map(function (a) { return a.package; });
     var seen = kept("tvhome.apps.seen");
     if (!seen) { keep("tvhome.apps.seen", pk); return; }
@@ -6916,7 +6970,7 @@
     newApps = newApps.concat(fresh.filter(function (p) { return newApps.indexOf(p) < 0; }));
     keep("tvhome.apps.new", newApps);
     if (!NIGHT) return;
-    materialise();
+    materialise(true);   // the standard home's own order, never a design's dock
     var o = data.order;
     fresh.forEach(function (p) {
       var app = data.apps.filter(function (a) { return a.package === p; })[0];
@@ -8729,7 +8783,7 @@
     return secsNow().map(function (sc) { return sc[0]; }).indexOf(id);
   }
   // the row keys each rule hides (a heading goes when nothing under it is left)
-  var ROW_RULE = { "christmas-look": "lookPick", "keep-photo": "scenes", "keep-photo-pick": "scenes", "photos-count-look": "scenes", "sun-sync": "scenes", "scene-secs": "scenes",
+  var ROW_RULE = { "christmas-look": "lookPick", "keep-photo": "scenes", "keep-photo-pick": "scenes", "photos-count-look": "scenes", "sun-sync": "scenes", "scene-shuffle": "scenes", "scene-secs": "scenes",
     clock: "clock", "clock-seconds": "clock", "clock-style": "clockStyle", glass: "glass", "glass-amount": "glass", "glass-note": "glass",
     "moving-tiles": "dockLook", "dock-mac": "dockLook", "glass-icons": "dockLook", "glass-focus": "dockLook",
     "keep-watching": "keepWatching", "shelf-follows-app": "shelfFollow", "start-focus": "startFocus", "idle-photo-seconds": "startFocus", "input-tile": "inputTile",
@@ -9661,6 +9715,10 @@
     rows.push({ kind: "toggle", key: "sun-sync", label: t("sun_sync"), sub: t("sun_sync_sub"), value: SUN_SYNC ? t("on") : t("off"), act: function () {
       SUN_SYNC = !SUN_SYNC; ST.sun_sync = SUN_SYNC; saveSettings(); if (SUN_SYNC) applySunSync();
     } });
+    // Follow the sun picks the scene itself, and Keep one photo keeps one: there is nothing to shuffle then
+    if (look === "classic" ? !KEEP_PHOTO : !SUN_SYNC) rows.push({ kind: "toggle", key: "scene-shuffle", label: t("scene_shuffle"), sub: t("scene_shuffle_sub"), value: SHUFFLE ? t("on") : t("off"), act: function () {
+      SHUFFLE = !SHUFFLE; ST.scene_shuffle = SHUFFLE; saveSettings();
+    } });
     var secs = Math.round(SCENE_MS / 1000);
     rows.push({ kind: "cycle", key: "scene-secs", label: t("scene_secs"), value: t("n_secs", { n: secs }), act: function (d) {
       var n = SECS_STEPS.indexOf(secs) < 0 ? 20 : turn(SECS_STEPS, secs, d);
@@ -10328,15 +10386,18 @@
   }
 
   function appsRows() {
-    var arr = arrangeItems(), rows = [];
+    var arr = arrangeItems(true), rows = [];
     var hidden = data.apps.filter(function (a) { return HIDDEN_TV.indexOf(a.package) >= 0; });
-    if (!arr.items.length && !hidden.length) return [info("apps-none", t("apps_none"))];
+    var other = otherAppsCan() ? [{ kind: "toggle", key: "other-apps", label: t("other_apps"), sub: t("other_apps_sub"),
+      value: ST.other_apps === true ? t("on") : t("off"), act: function () { setOtherApps(ST.other_apps !== true); } }] : [];
+    if (!arr.items.length && !hidden.length) return other.concat(info("apps-none", t("apps_none")));
     var row = function (it, where) {
       return { kind: "item", key: "app:" + it.package, label: it.name, value: t(where), icon: it.package, glyph: it.tileIcon,
         act: function () { cycleApp(it.package); },
         move: where === "app_hidden" ? null : function (d) { moveAppRow(it.package, d); } };
     };
-    rows.push(head(t("apps_home", { n: arr.line, max: DOCK_APPS })));
+    rows = rows.concat(other);   // above the list, so the outline stays put when the list grows
+    rows.push(head(t("apps_home", { n: arr.line, max: arr.max })));
     arr.items.slice(0, arr.line).forEach(function (it) { rows.push(row(it, "app_on_home")); });
     rows.push(head(t("apps_more")));
     arr.items.slice(arr.line).forEach(function (it) { rows.push(row(it, "app_in_more")); });
@@ -10347,6 +10408,40 @@
     rows.push(info("apps-note", t("apps_note")));
     if (!NIGHT) rows.push(info("apps-classic", t("apps_classic")));
     return rows;
+  }
+  // Show apps not made for TV (ST.other_apps, off unless switched on): apps with an ordinary launcher entry and
+  // no TV one, such as a package installer. Only the Android homes can list them (TVOS.otherApps). They start
+  // behind More apps, with no New dot. What was listed before is kept, so off gives exactly that list back.
+  var OTHER_BEFORE = "tvhome.apps.before_other";
+  function otherAppsCan() { return !!(TV ? TV.otherApps : window.MOCK_OTHER_APPS); }
+  function setOtherApps(on) {
+    if (on) keep(OTHER_BEFORE, data.apps.map(function (a) { return a.package; }));
+    else {
+      // the saved order lists them too, and an app in the order is always shown: take them out of it
+      var gone = data.apps.filter(function (a) { return a.other; }).map(function (a) { return a.package; }), o = data.order;
+      if (o && o.saved && o.packages.some(function (p) { return gone.indexOf(p) >= 0; })) {
+        var stays = function (p) { return gone.indexOf(p) < 0; };
+        data.order = { saved: true, line: o.packages.slice(0, o.line).filter(stays).length, packages: o.packages.filter(stays) };
+        persistOrder();
+      }
+    }
+    if (on) ST.other_apps = true; else delete ST.other_apps;
+    saveSettings();
+    reloadApps();   // the TV home app reads its list again on the side and calls tv.appsChanged
+  }
+  // The TV's app list again, also under Home settings (refresh waits there)
+  function reloadApps() {
+    if (lift || SET.lift) return;   // never under something being moved: the next refresh has it
+    var apps = TV ? nativeApps() : mockApps();
+    if (!apps) return;
+    data.apps = sortApps(apps);
+    reportApps();
+    SET.dirty = true;
+    renderGrid();
+    if (zone === "settings" && !SET.typing) renderSettings();
+  }
+  function mockApps() {
+    return window.MOCK_APPS ? window.MOCK_APPS.concat(ST.other_apps === true ? window.MOCK_OTHER_APPS || [] : []) : null;
   }
   function setHidden(list) { HIDDEN_TV = list; ST.hidden_apps = list.slice(); saveSettings(); }
   // OK on an app: home, then More apps, then hidden, then back on home (a screen skips hidden).
@@ -10369,8 +10464,9 @@
   // To the end of the dock; a full dock sends its last app behind More apps (as holding OK does).
   function appToHome(pkg) {
     var o = data.order, i = o.packages.indexOf(pkg);
+    if (o.design && CouchDesign.pulledOut({ package: pkg })) { persistOrder(); return; }   // on the screen already, not in the dock
     if (i >= 0) o.packages.splice(i, 1);
-    if (o.line < DOCK_APPS) { o.packages.splice(o.line, 0, pkg); o.line += 1; }
+    if (o.line < (o.max || DOCK_APPS)) { o.packages.splice(o.line, 0, pkg); o.line += 1; }
     else {
       o.packages.splice(o.line - 1, 0, pkg);
       SET.msg = t("moved_more", { name: nameOf(o.packages[o.line]) });
@@ -10380,10 +10476,10 @@
   // Up and down while an app is picked up; across the line moves it between home and More apps.
   function moveAppRow(pkg, d) {
     var o = data.order, i = o.packages.indexOf(pkg), j = i + d;
-    if (i < 0) return;
+    if (i < 0 || (o.design && CouchDesign.pulledOut({ package: pkg }))) return;
     var swap = function (a, b) { var x = o.packages[a]; o.packages[a] = o.packages[b]; o.packages[b] = x; };
     if (d > 0 && i === o.line - 1) o.line -= 1;
-    else if (d < 0 && i === o.line) { if (o.line < DOCK_APPS) o.line += 1; else swap(i, i - 1); }
+    else if (d < 0 && i === o.line) { if (o.line < (o.max || DOCK_APPS)) o.line += 1; else swap(i, i - 1); }
     else if (j >= 0 && j < o.packages.length) swap(i, j);
     renderGrid();
   }
@@ -11152,6 +11248,7 @@
     var apps = {};   // the apps' own settings stay: which are hidden, and their names and icons
     if (Array.isArray(ST.hidden_apps)) apps.hidden_apps = ST.hidden_apps;
     if (ST.app_tiles && typeof ST.app_tiles === "object") apps.app_tiles = ST.app_tiles;
+    if (ST.other_apps === true) apps.other_apps = true;
     ST = apps;
     keep("tvhome.look", null);
     if (window.I18N) window.I18N.set(HOME.language || window.I18N.device());
@@ -11363,6 +11460,9 @@
   }
   function renderSettings() {
     if (TUNE) return;   // a row used from the live settings menu: the screen behind these rows is not there
+    // only Glass without Lighter shows the home through this page; asked on every draw, as its rows change the look
+    var look = document.documentElement.classList;
+    look.toggle("set-solid", !look.contains("glass") || look.contains("lighter") || look.contains("theme-oled") || look.contains("old-engine") || NO_BLUR);
     var rows = rowsNow();
     if (SET.sub && !rows.length) { SET.sub = null; rows = rowsNow(); }
     if (SET.col === "rows") {
@@ -11859,8 +11959,9 @@
   function nativeApps() {
     var list;
     try { list = JSON.parse(TV.apps()); } catch (e) { return null; }
+    var before = ST.other_apps === true ? kept(OTHER_BEFORE) || [] : [];
     return list.map(function (a) {
-      return { kind: "app", name: RENAME[a.package] ? t(RENAME[a.package]) : a.label, package: a.package,
+      return { kind: "app", other: a.other === true && before.indexOf(a.package) < 0, name: RENAME[a.package] ? t(RENAME[a.package]) : a.label, package: a.package,
         banner: TV.bannerUrl ? TV.bannerUrl(a.package) : "http://tvos.invalid/banner/" + a.package };   // the launcher makes one when the app has none
     });
   }
@@ -12029,7 +12130,7 @@
     if (OFFLINE) {
       // only the TV's own apps, in the order last saved; no shows, no Screens
       if (TV) data.apps = sortApps(nativeApps() || []);
-      else if (window.MOCK_APPS) data.apps = sortApps(window.MOCK_APPS.slice());
+      else if (window.MOCK_APPS) data.apps = sortApps(mockApps());
       data.bridge = false;
       // Keep watching with no computer: Android's own Watch Next list, the same for everyone in the house
       if (TV && TV.watchNext && KW_ON) {
@@ -12125,7 +12226,7 @@
       .then(function (ok) {
         if (lift || zone === "pmenu" || zone === "settings" || zone === "gear" || zone === "smart" || zone === "remind" || zone === "updask") return;
         data.bridge = ok[0] || ok[2];
-        var apps = TV ? nativeApps() : (window.MOCK_APPS ? window.MOCK_APPS.slice() : null);
+        var apps = TV ? nativeApps() : mockApps();
         if (!apps) apps = (data.bridgeApps || []).filter(function (a) { return a.installed !== false && a.id !== "home"; })
           .map(function (a) { return { kind: "app", id: a.id, name: a.name, package: a.package, colour: a.colour }; });
         data.apps = sortApps(apps);
@@ -12972,7 +13073,8 @@
   }
   // the native side calls these
   // Home on the remote also re-reads the lists, so an order arranged on the phone shows straight away
-  window.tv = { aerialFrameLeft: function (name, at) { aerialFrameLeft(name, at); },
+  window.tv = { appsChanged: reloadApps,   // the TV home app read its app list again (Show apps not made for TV)
+    aerialFrameLeft: function (name, at) { aerialFrameLeft(name, at); },
     // the native clip (AerialLayer.kt) is fading in
     aerialShown: function (name, title) {
       AER.nativeTitle = title;
@@ -14050,7 +14152,7 @@
       // photos; ?scene=<id>: one of your own scenes)
       var first = (Q.match(/[?&]scene=([a-z0-9-]+)/) || [])[1];
       if (!first && SUN_SYNC) first = sunTargetScene();
-      showScene(Math.max(0, SCENES.map(function (s) { return s.own ? "own" : s.id; }).indexOf(first)));
+      showScene(!first && SHUFFLE ? Math.floor(Math.random() * SCENES.length) : Math.max(0, SCENES.map(function (s) { return s.own ? "own" : s.id; }).indexOf(first)));
       sceneTurns();
       // the clock font must be in before the glass is measured
       if (document.fonts) document.fonts.load("300 10px Antonio").then(function () { glassShown = ""; clock(); mood(true); });
@@ -14063,7 +14165,7 @@
       refreshWeather();
       setInterval(refreshWeather, WX_EVERY * 60000);
     }
-    photo = photoForHour(new Date().getHours());
+    photo = SHUFFLE ? Math.floor(Math.random() * classicPhotos().length) : photoForHour(new Date().getHours());
     showPhoto();
     startVideo();
     setTimeout(warmUp, 4000);   // the first move after a start as smooth as the rest (see warmUp)

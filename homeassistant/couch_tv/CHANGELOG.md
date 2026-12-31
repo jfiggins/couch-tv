@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.13.49
+
+- The bridge keeps the new Shuffle choice for the wallpapers. Lighter home keeps the music bars still, and Home settings
+  draws less on slow TVs.
+
+## 0.13.48
+
+- The bridge keeps the TV's new Show apps not made for TV choice, takes photo uploads more reliably, limits repeated
+  pairing requests, and shows a clear message when a Panasonic TV refuses one.
+
+## 0.13.47
+
+- With a Studio design that picks its own apps, Move changes the dock you see. Keep watching shows no broken picture
+  icon while a picture is being loaded again.
+
 ## 0.13.46
 
 - Six more wallpapers, a kids bedtime and Bulgarian. Agenda, weather, market and reminder widgets show the right days,

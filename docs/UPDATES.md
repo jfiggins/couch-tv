@@ -2,9 +2,27 @@
 
 Everything that changed in couch-tv, newest first.
 
-The newest release is **0.13.46**. The TV apps come from [the Releases page](https://github.com/Seagey/couch-tv/releases). The bridge, and with option B the home's own screen, run from your copy of this repo, so `git pull` brings their changes.
+The newest release is **0.13.49**. The TV apps come from [the Releases page](https://github.com/Seagey/couch-tv/releases). The bridge, and with option B the home's own screen, run from your copy of this repo, so `git pull` brings their changes.
 
 ## December 2026
+
+### 31 December 2026: release 0.13.49, the home comes back after an update
+
+After an update from Home settings, Updates, the TV could show the app that was open behind Couch TV, such as YouTube, until you pressed Home. Android closes an app to replace it, and nothing opened the home again. Now the TV home app opens by itself when the update is in. It works for updates from 0.13.49 on, so you see it with the next one. On Android 10 and newer it needs Display over other apps, which Couch TV Setup allows, or the Home button watch.
+
+Also: Shuffle for the wallpapers (off until you switch it on), a home that Android closed for memory no longer counts as a crash, the page waits to load again until the home is back in front, Lighter home keeps the music bars still, and Home settings draws less on slow TVs. Thanks to wit3 and kritinvij. [Release notes](releases/RELEASE-NOTES-0.13.49.md).
+
+### 31 December 2026: release 0.13.48, show apps not made for TV
+
+Couch TV lists the apps made for TVs, so an app installer, a system updater or a phone app could seem to vanish. Home settings, Remote and buttons, now has Show apps not made for TV. It is off until you switch it on. The apps start in More apps, and OK moves them home. Switch it off and your list is as it was. Android TV, Google TV and Fire TV only.
+
+Also: a selected glass icon keeps its picture on a Studio design, Italian is complete, Setup allows the second auto start setting on TCL, the privacy step leaves Fire TV's accessibility helper on, Panasonic shows a clear message when the TV refuses a request, and the bridge's photo uploads are more reliable. Thanks to AFudle, wit3, kritinvij and ekagra-codes. [Release notes](releases/RELEASE-NOTES-0.13.48.md).
+
+### 31 December 2026: release 0.13.47, move apps on a Studio design's dock
+
+With a Couch TV Studio design that picks its own apps, Hold OK then Move said the app was on your home, but the dock did not change. Now the dock you see changes, on this TV only. "Use this design with its own apps" puts the design's apps back. With a design that hides the dock, More apps no longer offers Move.
+
+Also: Keep watching shows no broken picture icon while a picture is being loaded again, a tip points to Lighter home once when the home runs slowly, self repair allows the second auto start setting on TCL, and the TV home refuses an update file with no size or checksum. Thanks to wit3 and ekagra-codes. [Release notes](releases/RELEASE-NOTES-0.13.47.md).
 
 ### 30 December 2026: release 0.13.46, six more wallpapers
 

@@ -255,6 +255,7 @@ Since 0.13:
 
 - An **OLED Cinema** look (the Classic grid on pure black).
 - **Follow the sun** (the scene follows dawn, day, sunset and night where you are).
+- **Shuffle**: off by default. The scenes and your photos take turns in a random order, each one once before any comes round again (`home.scene_shuffle`). Not there while Follow the sun or Keep one photo is on.
 - **Lighter home** for a slow box that stutters.
 - **Moving tiles** (switch it off if the slowly swaying focused tile flickers on an older TV). The sway and the light that slides across the focused tile now hold still 6 s after the focus last moves, and start again with the next press.
 - **Lighter home turns itself on on a low end TV** (it measures itself once a week) unless you have chosen in Home settings or with `home.lighter` ([CONFIG.md](CONFIG.md)).
@@ -273,6 +274,12 @@ Look also holds **Now playing**, **Show Keep watching** and **Sound**: see [Now 
 
 Every app on the TV. OK moves it between home, More apps and hidden; hold OK to change the order. The
 same order as holding OK on the dock and the phone's Arrange apps.
+
+**Show apps not made for TV** (Android TV, Google TV and Fire TV, off unless you switch it on) also lists
+apps with no TV version, such as an app installer, a system updater or a phone app. They start in More
+apps, and OK moves them home like any other app. Some expect a touch screen or a mouse. Parts of the
+system with nothing to open are never listed. Switch it off and your list is as it was before. To show
+only one such app, name it in `home.show_packages` ([CONFIG.md](CONFIG.md)).
 
 ### People
 
@@ -329,6 +336,9 @@ version is out?" (setup can answer it for you, `home.updates`).
   **Version** and **Latest release**.
 - **Update to ...** downloads it, checks it, and hands it to Android, which asks "Do you want to
   update this app?" first. Your settings, people, photos and apps stay.
+  When it is in, the home opens again by itself, even with another app still open behind it. On
+  Android 10 and newer that needs **Display over other apps** (Couch TV Setup allows it) or the
+  Home button watch. Without either, press Home. This works for updates from 0.13.49 on.
 
 The first time, Android asks you to let Home install apps (Settings, Security and restrictions,
 Unknown sources).
