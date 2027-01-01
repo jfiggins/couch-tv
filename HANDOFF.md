@@ -27,7 +27,7 @@ Everything below is committed, pushed and running on the owner's server and TV.
 | **Designer**: drag and drop layouts, Send to TV, saved layouts. It is the Design tab of the phone app, and `/designer/` by itself | `designer/`, `designer/bridge_routes.py`, `remote/src/App.jsx`, `gestures.js`, `styles.css` |
 | **More than one TV in the designer**: a picker (only with two or more TVs), a layout for each, copy from another TV. It opens on the TV picked in the remote, shows a layout changed somewhere else by itself, and asks before Send replaces a newer one | `designer/designer.js`, `designer/bridge_routes.py`, `tests/test_designer_tvs.py` |
 | **Live updates**: the TV asks every 4 s which layout it should show, and reloads when it changes | `tv-home/web/own/live.js` |
-| **My teams tile** | `tv-home/web/own/myteams.js`, `designer/teams.js` |
+| **My teams tile**. A slim one (under 480 wide) has a layout of its own, `drawTall`: full rows spread down the card. With less height, teams out of season take two lines, then the last results go | `tv-home/web/own/myteams.js`, `designer/teams.js`, `tests/test_myteams_tall_browser.mjs` |
 | **Home Assistant from the phone page**: the TV uses the bridge's setup when the app has none of its own | `tv-home/web/smarthome.js` |
 | **Now playing tile**: options `idle: "hide"` and `from: "spotify"`, no progress bar when the length is unknown, a music note when there is no cover | `tv-home/web/widgets.js`, `design.js` |
 | **Full player**: its buttons reach the music app, and it redraws when the song changes | `mediaKey` in `design.js`, `CouchDetail.song` in `widget-detail.js` |

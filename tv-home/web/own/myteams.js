@@ -146,6 +146,35 @@
       { id: "mlb:cin", name: "Reds", abbr: "CIN", colour: "#c6011f", record: "", games: [g("4", 85, "pre", true, "Cardinals", "", "", "")] },
       { id: "mlb:tb", name: "Rays", abbr: "TB", colour: "#092c5c", record: "", games: [g("5", 85, "pre", false, "Yankees", "", "", "")] }];
   }
+  // one line for sure: a long opponent goes by its letters
+  function shortLast(g) {
+    var w = lastWords(g);
+    return w.length > 26 && g.oa ? w.replace(g.opp, g.oa) : w;
+  }
+  function drawTall(box, list, c) {
+    var E = c.K.E, s = c.K.clamp(c.W / 400, 0.85, 1.15), SUB = c.SUB;
+    var f = function (n) { return Math.max(22, Math.round(n * s)) + "px"; }, p = function (n) { return Math.round(n * s) + "px"; };
+    var line = function (size, css, kids) { return E("div", "", "font-size:" + f(size) + ";line-height:1.22;" + css, kids); };
+    var rows = list.map(function (v) {
+      var t = v.t, g = v.live, n = v.next, col = t.colour || "#3a3f4a", lines;
+      if (v.gone) lines = [line(24, SUB, ["Couldn't load, trying again"])];
+      else if (g) lines = [line(24, "font-weight:650", [E("span", "", c.PILL + "margin-right:" + p(10), ["Live"]), g.detail || ""]), line(24, SUB, [versus(g)])];
+      else if (v.kind === "off" && !c.even) lines = [line(23, SUB, [offWords(v, c.now)])];
+      else if (v.kind === "off") lines = n ? [line(25, "font-weight:600", [versus(n)]), line(24, SUB, ["Opens " + when(n, c.now, c.h24)])] : [line(24, SUB, ["Season over"])];
+      else lines = (n ? [line(25, "font-weight:600", [versus(n)]), line(24, "font-weight:600", [when(n, c.now, c.h24)])] : [line(24, "", ["No game scheduled yet"])])
+        .concat(v.last && c.last ? [line(23, SUB, [c.even ? lastWords(v.last) : shortLast(v.last)])] : []);
+      var size = v.kind === "off" && !c.even ? 50 : 64, grow = c.even ? 1 : v.kind === "off" ? 72 : v.last && c.last && !g ? 136 : 108;
+      return E("div", "", "display:flex;align-items:center;flex:" + grow + " 1 0;min-height:0;border-top:1.5px solid rgba(255,255,255,.14)", [
+        E("div", "", "flex:none;width:" + p(size) + ";height:" + p(size) + ";margin:0 " + p((64 - size) / 2) + ";border-radius:" + p(size * 0.28) + ";background:" + col + ";color:" + root.CouchWidgets.autoInk(col) +
+          ";display:flex;align-items:center;justify-content:center;font-weight:800;font-size:" + p(size * 0.36) + ";box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.22)", [t.abbr]),
+        E("div", "", "flex:1;min-width:0;margin-left:" + p(16), [E("div", "", "display:flex;align-items:baseline", [line(31, "font-weight:740;min-width:0", [t.name]),
+          t.record && v.kind === "on" ? line(23, SUB + "flex:none;margin-left:" + p(12) + ";font-weight:600", [t.record]) : null])].concat(lines)),
+        g ? E("div", "", "flex:none;margin-left:" + p(12) + ";font-size:" + f(42) + ";font-weight:800;font-variant-numeric:tabular-nums", [g.us + "\u2013" + g.them]) : null]);
+    });
+    rows.unshift(E("div", "", "display:flex;align-items:center;justify-content:space-between;flex:none;height:52px", [
+      E("span", "", SUB + "font-size:" + f(25) + ";font-weight:680", [c.title]), c.note ? E("span", "", SUB + "font-size:" + f(22), [c.note]) : null]));
+    c.K.add(box, E("div", "", "height:100%;box-sizing:border-box;padding:0 8px;display:flex;flex-direction:column;text-align:left", rows));
+  }
   function draw(box, o, b, env) {
     var K = root.CouchWidgets.kit, E = K.E, now = Date.now(), opts = o.opts || {}, key = teamsOf(opts.teams).join(",");
     var web = (K.dataOf(env) || {}).web, rec = web && web.myteams && web.myteams[key];
@@ -162,6 +191,14 @@
     var used = head ? 52 * s : 0, shown = list.filter(function (v) { used += (v.kind === "off" ? 58 : showLast && v.last && v.kind !== "live" ? 136 : 104) * s; return used <= H + 12; });
     if (!shown.length) shown = list.slice(0, 1);
     var narrow = W < 380;
+    // a slim card: full rows spread from the heading to the bottom, with who and when on lines of their own.
+    // With less height a team out of season takes two lines, and then the last results go
+    var ons = list.filter(function (v) { return v.kind !== "off"; }).length, offs = list.length - ons, room = H - 52;
+    if (head && W < 480 && room >= 108 * ons + 72 * offs) {
+      drawTall(box, list, { K: K, W: W + 16, even: room >= 150 * list.length, last: room >= 136 * ons + 72 * offs, now: now, h24: env.clock24, SUB: SUB, PILL: PILL, title: opts.label || "My teams",
+        note: isSample ? "Sample" : rec && rec.stale ? "Not updated lately" : "" });
+      return;
+    }
     var kids = shown.map(function (v) {
       var t = v.t, off = v.kind === "off", size = off ? 42 : 64, col = t.colour || "#3a3f4a";
       var badge = E("div", "", "flex:none;width:" + p(size) + ";height:" + p(size) + ";border-radius:" + p(size * 0.28) + ";background:" + col + ";color:" + root.CouchWidgets.autoInk(col) +
