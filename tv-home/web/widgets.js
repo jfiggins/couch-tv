@@ -2015,7 +2015,10 @@
     // the apps spread over as many rows as the box has, the rows even and the last one in the middle
     var perRow = Math.max(1, Math.min(cols, Math.ceil(nodes.length / Math.max(1, Math.min(rows, Math.ceil(nodes.length / cols))))));
     nodes.forEach(function (n) { n.style.margin = px(gap / 2); });
-    add(root, clipGrow(E("div", "cw-grow", "display:flex;flex-wrap:wrap;align-content:center;justify-content:center;margin:" + px(-gap / 2), rowBreaks(nodes, perRow))));
+    // the clip reaches over the box's own edge, or it takes a sliver off the outline of the app you are on
+    var clip = clipGrow(E("div", "cw-grow", "display:flex;flex-wrap:wrap;align-content:center;justify-content:center;margin:" + px(-gap / 2), rowBreaks(nodes, perRow)));
+    clip.style.margin = px(-pad); clip.style.padding = px(pad);
+    add(root, clip);
   };
   R.appgrid = function (root, o, b, env) {
     // a small grid holds four apps, each with its name (Hold OK, then All apps, has the rest)

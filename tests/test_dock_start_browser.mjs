@@ -49,6 +49,16 @@ for (const hidden of [false, true]) {
   await page.keyboard.press("ArrowDown"); await page.waitForTimeout(150);
   ok(await at() === "dock 0 one", w + "Down goes to the first app, not the whole dock, " + await at());
 }
+// the outline of the app you are on is whole: nothing around it cuts it off
+const ring = await page.evaluate(() => {
+  const f = document.querySelector('.cw-o[data-obj="dock"] .cw-ifocus'), c = getComputedStyle(f), q = f.getBoundingClientRect(), grow = (parseFloat(c.outlineWidth) + parseFloat(c.outlineOffset)) * q.height / f.offsetHeight, cut = [];
+  for (let e = f.parentElement; e && e !== document.body; e = e.parentElement) {
+    const b = e.getBoundingClientRect();
+    if (getComputedStyle(e).overflowY !== "visible" && (b.top > q.top - grow || b.bottom < q.bottom + grow)) cut.push(e.className + " " + b.height + " for " + (q.height + 2 * grow));
+  }
+  return cut;
+});
+ok(!ring.length, "the outline of the app you are on is cut off by " + ring.join(", "));
 ok(!errors.length, "page errors " + errors.join("; "));
 await browser.close();
 server.close();
