@@ -7,6 +7,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "bridge"))
@@ -115,6 +116,21 @@ class SmartHomeTest(unittest.TestCase):
         self.assertTrue(run(self.home.answer("still", "camera.door", "640"))["src"].startswith("data:image/jpeg;base64,"))
         self.assertEqual(run(self.home.answer("still", "camera.other", "640"))["error"], "refused")
         self.assertEqual(run(self.home.answer("unlock", "lock.front"))["error"], "refused")
+
+    def test_a_sensor_a_camera_tile_waits_for(self):
+        door = "binary_sensor.porch_person"
+        self.home.pending = ("http://homeassistant.local:8123", TOKEN)
+        self.home.listed = {"camera.door": "Door"}
+        self.home.save({"cameras": [{"entity": "camera.door"}]})
+        with patch.dict(STATES, {door: {"entity_id": door, "state": "on", "attributes": {}}}):
+            self.assertEqual(run(self.home.answer("seen", door))["error"], "refused", "no layout names it")
+            self.home.waited_for = lambda: {door, "lock.front", None}
+            self.assertEqual(run(self.home.answer("seen", door)), {"ok": True, "on": True})
+            self.assertEqual(run(self.home.answer("seen", "lock.front"))["error"], "refused", "never a lock")
+            for state in ("off", "unavailable"):
+                STATES[door]["state"] = state
+                self.assertEqual(run(self.home.answer("seen", door)), {"ok": True, "on": False})
+        self.assertEqual(run(self.home.answer("seen", door))["error"], "failed", "not in Home Assistant any more")
 
     def test_climate_rooms_carry_home_assistants_own_unit(self):
         # the aircon widget draws a room in the home's unit only when the room says its own (widgets.js roomUnit)

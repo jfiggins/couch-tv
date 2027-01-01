@@ -499,8 +499,12 @@
     var m = music(env);
     return m && !env.demo && op(o).from === "spotify" && !/^com\.spotify\./.test(m.app) ? null : m;
   }
-  // a Now playing widget that leaves the screen while nothing plays (opts.idle "hide"); always there in the designer
-  function quiet(o, env) { return !!o && o.kind === "nowplaying" && op(o).idle === "hide" && !env.demo && !env.designer && !songFor(o, env); }
+  // a Now playing widget that leaves the screen while nothing plays (opts.idle "hide"), and a Camera that is only there
+  // while its sensor is on (opts.when, read by smarthome.js); always there in the designer
+  function quiet(o, env) {
+    if (o && o.kind === "camera") return !!op(o).when && !env.demo && !env.designer && !(haOf(env, o).seen || {})[op(o).when];
+    return !!o && o.kind === "nowplaying" && op(o).idle === "hide" && !env.demo && !env.designer && !songFor(o, env);
+  }
   function photos(env, o) {
     var own = (o && o.opts && o.opts.image) ? [o.opts.image] : [];
     if (own.length) return own;
@@ -2587,6 +2591,7 @@
   }
   R.camera = function (root, o, b, env) {
     var ha = haOf(env, o), info = ha.info || {}, q = op(o), cams = info.cameras || [], al = alignOf(o), W = b.w - ed(b);
+    if (q.when && !env.demo) root.setAttribute("data-ha-when", q.when);   // smarthome.js reads it, on the screen or not
     if (!env.demo && !cams.length) return soonFit(root, b, "camera", "camera");
     var want = setting(o, env, "cam"), cam = cams.filter(function (c) { return c.entity === want; })[0] || cams[0], name = devName(o, env, cam.entity === want ? "cam" : null, cam.name, "Camera");
     var src = env.demo ? demoImg("dog") : (ha.stills || {})[cam.entity];
@@ -2598,7 +2603,7 @@
       E("div", "cw-col", "position:absolute;left:24px;right:24px;top:18px;color:#fff;align-items:" + (al === "left" ? "flex-start" : al === "right" ? "flex-end" : "center") + ";text-align:" + al, [E("div", "cw-row", "max-width:100%", [ic("camera", 28, "#fff"), nm ? E("div", "", "margin-left:10px;min-width:0", [nm]) : null]), note])]);
     root.setAttribute("data-ha-cam", cam.entity);
     var setNote = function (t) { while (note.firstChild) note.removeChild(note.firstChild); var n = t ? say(t) : null; if (n) note.appendChild(n); };
-    liveStill(root, pic, cam.entity, b, env, function (bad) { setNote(bad ? "Camera not answering" : ""); });
+    if (!quiet(o, env)) liveStill(root, pic, cam.entity, b, env, function (bad) { setNote(bad ? "Camera not answering" : ""); });
     stop(root, "detail", "camera", name);
   };
 
