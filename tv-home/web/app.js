@@ -1361,8 +1361,9 @@
   }
   // Card alignment places the Keep watching row. A design that has moved or resized the row places it
   // itself: aligning it too threw it off the screen (#627).
+  function designPlacesRow() { return !!(typeof CouchDesign !== "undefined" && CouchDesign.placesRow && CouchDesign.placesRow()); }
   function cardAlign() {
-    if (typeof CouchDesign !== "undefined" && CouchDesign.placesRow && CouchDesign.placesRow()) return "classic";
+    if (designPlacesRow()) return "classic";
     return SPOTIFY.align || "classic";
   }
   function applySpotifyAlign() {
@@ -3134,8 +3135,16 @@
   // gets the class; a pixel or two of rounding (1366x768) does not count.
   // Under 50 rem (larger text on an ultra-wide screen) that share is too little for the date, the people and the
   // clock: html.tiny puts the date on the top line, and the clock (--tiny) in what is left above the row's heading.
+  // rem in CSS pixels, worked out as app.css sets it (html: 100vw / 120 * --text-scale). The root's computed font
+  // size can be bigger than the rem the page is laid out with: Android's WebView reports at least its minimum font
+  // size, 8 px. A Fire TV with home.render_height 720 laid the page out 640 px wide (a 5.3 px rem) after a cold
+  // start, and the 8 px put the Night look in html.tiny: a small clock, the date on the top line, a shrunk dock.
+  function remPx() {
+    var s = parseFloat(document.documentElement.style.getPropertyValue("--text-scale"));
+    return innerWidth / 120 * (s > 0 ? s : 1);
+  }
   function fitShort() {
-    var root = document.documentElement, rem = parseFloat(getComputedStyle(root).fontSize) || innerWidth / 120;
+    var root = document.documentElement, rem = remPx();
     var miss = 67.5 * rem - innerHeight, on = miss > 0.1 * rem;
     var fit = Math.max(0.4, 1 - miss / (40 * rem)), tiny = on && innerHeight < 50 * rem;
     root.classList.toggle("short", on);
@@ -3163,7 +3172,7 @@
   function fitDock() {
     var root = document.documentElement, fit = 1;
     if (NIGHT && (expanded || !(typeof CouchDesign !== "undefined" && CouchDesign.on()))) {
-      var rem = parseFloat(getComputedStyle(root).fontSize) || innerWidth / 120;
+      var rem = remPx();
       var wide = LOOP && expanded ? 111 : GRID_COLS * dockTileRem() + (GRID_COLS - 1) * (LOOP ? 1.5 : 1.625) + (LOOP ? 6 : 3.5);
       fit = Math.min(1, innerWidth * 0.97 / (wide * rem));
     }
@@ -3196,7 +3205,7 @@
       // quick buttons or the people and takes the clock along, it keeps to the room between them (the Spotify row,
       // where it is not over the clock), then gives up the town and the weather's word, then the weather
       var rc = document.documentElement.classList;
-      if (rc && rc.contains("short")) {
+      if (rc && (rc.contains("short") || rc.contains("spotify-row"))) {
         var row = rc.contains("spotify-row"), full = function () { return hits(q) || (row && hits(p)); };
         if (row) [q, p].forEach(function (r) {
           if (!hits(r)) return;
@@ -4173,7 +4182,7 @@
     if (NIGHT && !LOOP && np && grid && np.classList.contains("on") && !root.classList.contains("np-mini-mode") &&
         !root.classList.contains("spotify-row")) {
       if (root.classList.contains("expanded")) return;   // the dock is open as a grid: measure it again later
-      var rem = parseFloat(getComputedStyle(root).fontSize) || 16, gr = grid.getBoundingClientRect();
+      var rem = remPx(), gr = grid.getBoundingClientRect();
       // the dock not in its place yet (a design still being drawn, Couch TV Studio's picture): measure again
       // shortly, never lift against it (it once lifted the row 800 px, off the top of the screen)
       if (gr.height < 1 || gr.top < innerHeight * 0.45) { clearTimeout(npLiftFit.t); npLiftFit.t = setTimeout(npLiftFit, 500); return; }
@@ -4182,6 +4191,17 @@
       lift = Math.max(0, Math.ceil(bottom - (gr.top - 2.375 * rem))) || 0;
       // and never past the top of the screen's safe area
       lift = Math.min(lift, Math.max(0, Math.floor(sec.getBoundingClientRect().top + (npLift || 0) - 3.75 * rem)));
+    } else if (NIGHT && !LOOP && np && grid && !np.classList.contains("on") && designPlacesRow()) {
+      // A design's row is placed in Couch TV Studio with a song on, so with the lift above. With no card the
+      // row dropped to its bare place, behind the dock (#627): where the two meet, lift it just the same.
+      if (root.classList.contains("expanded")) return;
+      var em = remPx(), dock = grid.getBoundingClientRect();
+      var row = sec.querySelector(".shelf-row").getBoundingClientRect(), was = npLift || 0;
+      if (row.height > 0 && dock.height > 0 && dock.top >= innerHeight * 0.45 && row.left < dock.right && row.right > dock.left &&
+          row.top + was < dock.bottom && row.bottom + was > dock.top) {
+        lift = Math.ceil(row.bottom + was - (dock.top - 2.375 * em));
+        lift = Math.min(lift, Math.max(0, Math.floor(sec.getBoundingClientRect().top + was - 3.75 * em)));
+      }
     }
     if (lift === npLift) return;
     npLift = lift;
@@ -4533,7 +4553,14 @@
   // from Spotify, and the card sends nothing to Spotify. The computer at home's cover comes from its own lookup.
   function localArt(a) { return typeof a === "string" && a.indexOf("data:image/") === 0 ? a : null; }
 
+  function musicScreenPower(s) {
+    if (TV && TV.musicPlaying) {
+      TV.musicPlaying(!!(SPOTIFY.enabled && s && s.available && s.state === "playing" && !covered()));
+    }
+  }
+
   function handleSpotifyState(s, local) {
+    if (local) musicScreenPower(s);
     if (s && local) s.art = localArt(s.art);
     if (!s || !s.available || !s.title) {
       if (music && music.isSpotify && !music.sample) {
@@ -4593,12 +4620,12 @@
   }
 
   function refreshSpotify() {
-    if (!SPOTIFY.enabled || !spotifyWorks()) return;
+    if (!SPOTIFY.enabled || !spotifyWorks()) { musicScreenPower(null); return; }
     if (TV && TV.spotifyState) {
       try {
         var raw = TV.spotifyState();
-        if (raw) handleSpotifyState(JSON.parse(raw), true);
-      } catch (e) {}
+        handleSpotifyState(raw ? JSON.parse(raw) : null, true);
+      } catch (e) { musicScreenPower(null); }
       return;
     }
     if (!OFFLINE && !ON_TV) {
@@ -6041,7 +6068,7 @@
     if (o.zone === "shelf") { n = -1; for (i = 0; i < data.shows.length; i++) if (data.shows[i].id === o.id) { n = i; break; } if (n >= 0 && n !== s && n < shelfEls.length) { s = n; scrollShelf(); paintFocus(); } }
     else if (o.zone === "live") { n = -1; for (i = 0; i < LIVE.length; i++) if (LIVE[i].login === o.login) { n = i; break; } if (n >= 0 && n !== li) { li = n; paintFocus(); } }
   }
-  function renderShelf() { renderShelfCards(); followOpened(); }
+  function renderShelf() { renderShelfCards(); if (!npVisible()) npLiftFit(); followOpened(); }
   function renderShelfCards() {
     var track = $("shelf");
     if (document.documentElement.classList.contains("aerial-mode")) frostNudge(true);   // new cards: the frost finds them again
@@ -7337,7 +7364,7 @@
     var shift = (before - after) / 2;   // the whole row slides so the dock stays centred
     // measured from the icons, not the tray: the tray's own padding may still be on its way
     var first = row[0], last = row[row.length - 1];
-    var pad = 1.75 * (parseFloat(getComputedStyle(root).fontSize) || 16);
+    var pad = 1.75 * remPx();
     var lo = Math.min(first.offsetLeft, last.offsetLeft), hi = Math.max(first.offsetLeft + first.offsetWidth, last.offsetLeft + last.offsetWidth);   // right to left, the first is the one on the right
     var W = hi - lo + 2 * pad;
     var f = Math.min(1, window.innerWidth * 0.97 / (W + before + after) / (root.classList.contains("dock-wide") ? fitDock() : 1));
@@ -8896,6 +8923,7 @@
     if (thisTvName()) rows.push(info("tv-name", "Name", thisTvName()));
     // Open Couch TV when the TV comes on: here at the top of This TV, not under More, Help and reset (emulator round 3, bug 6)
     rows = rows.concat(wakeRows());
+    rows = rows.concat(privateDnsRows());
     rows.push(info("ver", t("about_version"), ver || t("about_web")));
     rows.push(info("run", t("about_running"), t(run)));
     // what the account sent (names, photos, town, guest Wi-Fi) is changed in the account; this takes it off the TV
@@ -10018,6 +10046,94 @@
     saveSettings();
     SET.msg = n === 1 ? t("photos_added") : t("photos_added_n", { n: n });
     if (zone === "settings") renderSettings();
+  }
+  // ---- Private DNS (PrivateDns.kt) ----
+  // "off", "adguard", "controld" or a typed hostname. The app checks that the server answers before it switches, and
+  // puts the old setting back if Android does not take it, so a choice here does not cut the TV off the internet.
+  // The choice stays on the TV: nothing of it goes in ST, so the bridge (often without a pairing key, open to any
+  // device on the network) never sends or receives it, and the app is asked only when someone picks on the TV.
+  // dnsPending: the choice on its way to the app, shown on the row until the check ends
+  var dnsTimer = null, dnsPoll = null, dnsPending = "";
+  var DNS_HOSTS = { adguard: "dns.adguard-dns.com", controld: "p2.freedns.controld.com" };
+  function privateDnsState() {
+    var s = "";
+    try { s = TV && TV.privateDns ? String(TV.privateDns()) : ""; } catch (e) {}
+    if (!s) return null;
+    try { return JSON.parse(s); } catch (e) { return null; }
+  }
+  // a choice or a hostname as the row shows it: the two known servers by name
+  function privateDnsName(v) {
+    if (!v || v === "off") return t("off");
+    if (v === "adguard" || v === DNS_HOSTS.adguard) return "AdGuard";
+    if (v === "controld" || v === DNS_HOSTS.controld) return "Control D";
+    return v;
+  }
+  // the TV's setting now, as a choice: the known servers by their short name, else the hostname
+  function privateDnsNow(st) {
+    var h = (st && st.host) || "";
+    for (var k in DNS_HOSTS) if (DNS_HOSTS[k] === h) return k;
+    return h || "off";
+  }
+  // asks the app after a short wait, so going through the choices with the remote checks only the last one
+  function privateDnsAsk(v, wait) {
+    clearTimeout(dnsTimer);
+    if (!v || !TV || !TV.setPrivateDns) return;
+    dnsTimer = setTimeout(function () {
+      var r = "";
+      try { r = String(TV.setPrivateDns(v)); } catch (e) {}
+      if (r === "checking") privateDnsWatch(v);   // also when settings was left, so the pending choice is cleared
+      else dnsPending = "";
+    }, wait);
+  }
+  // the check takes up to half a minute: its outcome shows as the settings message
+  function privateDnsWatch(v) {
+    clearInterval(dnsPoll);
+    var tries = 0;
+    SET.msg = t("private_dns_checking", { host: privateDnsName(v) });
+    if (zone === "settings" && !SET.typing) renderSettings();
+    dnsPoll =setInterval(function () {
+      var st = privateDnsState(), s = st && st.state;
+      if ((s && s !== "checking") || ++tries > 40) {
+        clearInterval(dnsPoll);
+        dnsPending = "";
+        var host = privateDnsName((st && st.state_host) || v);
+        SET.msg = s === "on" ? t("private_dns_on", { host: host }) : s === "off" ? t("private_dns_offed") :
+          s === "back" ? t("private_dns_back", { host: host }) : t("private_dns_failed", { host: host });
+        if (zone === "settings" && !SET.typing) renderSettings();
+      }
+    }, 1000);
+  }
+  // only where a computer granted the app the switch (apply.sh), like Keep debugging on
+  function privateDnsRows() {
+    var st = privateDnsState();
+    if (!st) return [];
+    // what the TV uses now (a server set with adb shows too), or the choice still being checked
+    var now = dnsPending || privateDnsNow(st);
+    var own = st.own || (DNS_HOSTS[now] || now === "off" ? "" : now);   // the last server typed here (the app keeps it)
+    var rows = [];
+    rows.push({ kind: "cycle", key: "private-dns", label: t("private_dns"), sub: t("private_dns_sub"), value: privateDnsName(now), act: function () {
+      var steps = ["off", "adguard", "controld"];
+      if (own) steps.push(own);
+      dnsPending = steps[(steps.indexOf(now) + 1) % steps.length];
+      privateDnsAsk(dnsPending, 1500);
+    } });
+    rows.push({ kind: "input", key: "private-dns-host", label: t("private_dns_host"), sub: own || t("private_dns_none"), act: function () {
+      startTyping({ label: t("private_dns_host_type"), value: own, url: true, submit: setPrivateDnsHost });
+    } });
+    return rows;
+  }
+  // a typed server: the app says straight away whether it is a hostname at all, then checks it like the others
+  function setPrivateDnsHost(v) {
+    v = String(v || "").trim();
+    if (!v) return;
+    clearTimeout(dnsTimer);
+    var r = "";
+    try { r = String(TV.setPrivateDns(v)); } catch (e) {}
+    if (r === "bad") { SET.msg = t("private_dns_bad"); return; }
+    if (!r) return;
+    var h = v.toLowerCase().replace(/^tls:\/\//, "").replace(/\/$/, "").replace(/:853$/, "").replace(/\.$/, "");
+    if (r === "checking") { dnsPending = h; privateDnsWatch(h); }
+    else SET.msg = t("private_dns_on", { host: privateDnsName(h) });
   }
   // The video background's link: checked by loading it once (muted), like a photo's address.
   function setVideoUrl(u) {
@@ -13457,7 +13573,8 @@
     if (s.sets === "anchor") {
       var an = wsOf(w.key).anchor !== undefined ? +wsOf(w.key).anchor : +(w.opts || {}).anchor;
       if (isFinite(an) && (wsOf(w.key).anchor !== undefined || (w.opts || {}).anchor !== undefined)) {
-        var wk = Math.floor((binNight(w).getTime() / 86400000 - an) / 7);
+        var bn = binNight(w), y = bn.getFullYear(), std = Math.max(new Date(y, 0, 1).getTimezoneOffset(), new Date(y, 6, 1).getTimezoneOffset());
+        var wk = Math.floor((Date.UTC(y, bn.getMonth(), bn.getDate()) / 86400000 + std / 1440 - an) / 7);
         return ((wk % 2) + 2) % 2 === 0 ? "a" : "b";
       }
     }
@@ -14036,7 +14153,7 @@
       phase: sunPhase,
       apps: function () { renderGrid(); },
       guest: function () { return guestModeOn(); },
-      row: function () { applySpotifyAlign(); },
+      row: function () { applySpotifyAlign(); npLiftFit(); },
       clock24: function () { return CLOCK24; },
       night: NIGHT,
       // Hold OK on a widget, Edit on your phone: the phone's Home settings page with a pairing code,

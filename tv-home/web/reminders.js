@@ -30,9 +30,21 @@
   function monthIndex(w) { return MON3.indexOf(w.slice(0, 3)); }
   function ordinal(n) { return parseInt(n, 10); }
 
+  // "half past seven" and "quarter to 8" as 7:30 and 7:45, "in 1.5 hours" and "in an hour and a half" as 90 minutes
+  function halves(s) {
+    var words = "one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve";
+    return s.replace(new RegExp("\\b(?:a )?(half|quarter) (past|after|to) (\\d{1,2}|" + words + ")(?![\\d:.]*\\d)\\b", "g"), function (all, part, side, w) {
+      var h = NUM[w] || parseInt(w, 10);
+      if (h > 23 || (side === "to" && part === "half")) return all;
+      if (side === "to") return (h === 0 ? 23 : h === 1 ? 12 : h - 1) + ":45";
+      return h + (part === "half" ? ":30" : ":15");
+    }).replace(/\bin (\d+)\.5 (?:hours?|hrs?)\b/g, function (all, h) { return "in " + (h * 60 + 30) + " minutes"; })
+      .replace(new RegExp("\\bin (an?|\\d+|" + words + ") (?:hours? and a half|and a half hours?)\\b", "g"), function (all, w) { return "in " + ((NUM[w] || +w) * 60 + 30) + " minutes"; });
+  }
+
   function parse(text, base) {
     base = base || new Date();
-    var s = " " + String(text || "").toLowerCase().replace(/[,!?]/g, " ").replace(/(\d)\.(\d)/g, "$1:$2").replace(/\./g, " ").replace(/\s+/g, " ") + " ";
+    var s = " " + halves(String(text || "").toLowerCase().replace(/[,!?]/g, " ")).replace(/(\d)\.(\d)/g, "$1:$2").replace(/\./g, " ").replace(/\s+/g, " ") + " ";
     var day = null, time = null, night = false, m;   // night: "tonight", "tomorrow night", "Friday night"
     var cut = function (re) { s = s.replace(re, " "); };
 
@@ -66,17 +78,17 @@
     // "November 20", "Nov 20th", "20th of November", "20 November"
     if (!day && (m = s.match(new RegExp(" (?:on )?" + MONTH_RE + " (?:the )?(\\d{1,2})(?:st|nd|rd|th)? ")))) {
       day = monthDay(base, monthIndex(m[1]), ordinal(m[2]));
-      cut(m[0]);
+      if (day) cut(m[0]);
     } else if (!day && (m = s.match(new RegExp(" (?:on )?(?:the )?(\\d{1,2})(?:st|nd|rd|th)? (?:of )?" + MONTH_RE + " ")))) {
       day = monthDay(base, monthIndex(m[2]), ordinal(m[1]));
-      cut(m[0]);
+      if (day) cut(m[0]);
     }
     // "on the 20th"
     if (!day && (m = s.match(/ (?:on )?the (\d{1,2})(?:st|nd|rd|th) /))) {
       var dn = ordinal(m[1]);
       if (dn >= 1 && dn <= 31) {
-        var c = new Date(base.getFullYear(), base.getMonth(), dn);
-        if (c.getDate() !== dn || day0(c) < day0(base)) c = new Date(base.getFullYear(), base.getMonth() + 1, dn);
+        var mo = base.getMonth(), c = new Date(base.getFullYear(), mo, dn);
+        while (c.getDate() !== dn || day0(c) < day0(base)) c = new Date(base.getFullYear(), ++mo, dn);
         day = day0(c);
         cut(m[0]);
       }
@@ -146,10 +158,12 @@
   }
   function monthDay(base, mo, dn) {
     if (mo < 0 || mo > 11 || !(dn >= 1 && dn <= 31)) return null;
-    var c = new Date(base.getFullYear(), mo, dn);
-    if (c.getMonth() !== mo) return null;
-    if (day0(c) < day0(base)) c = new Date(base.getFullYear() + 1, mo, dn);
-    return day0(c);
+    // 29 February is up to eight years away; a day no year has (31 April) is no date
+    for (var y = base.getFullYear(), end = y + 8; y <= end; y++) {
+      var c = new Date(y, mo, dn);
+      if (c.getMonth() === mo && day0(c) >= day0(base)) return day0(c);
+    }
+    return null;
   }
 
   // ---------------- keeping them ----------------
