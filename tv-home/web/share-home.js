@@ -43,6 +43,7 @@
       // a picture of the household's own (a photo inside the design, or one in backgrounds/mine)
       // stays on the TV: the scenes show behind the design instead
       var bg = obj(d.background);
+      delete bg.times;   // a photo for each time of day stays at home
       if (bg.image !== undefined && !(typeof bg.image === "string" && BUILT_IN_BG.test(bg.image))) delete bg.image;
       // its cut out (depth_image) is a picture of that photo too: it goes with it
       if (bg.depth_image !== undefined && !(bg.image && typeof bg.depth_image === "string" && BUILT_IN_BG.test(bg.depth_image))) delete bg.depth_image;
@@ -109,6 +110,7 @@
     d = copy(d);
     // the gate keeps a design's own background picture; a household photo never goes
     var bg = obj(d.background);
+    delete bg.times;   // a photo for each time of day stays at home
     if (bg.image !== undefined && !(typeof bg.image === "string" && BUILT_IN_BG.test(bg.image))) delete bg.image;
     if (bg.depth_image !== undefined && !(bg.image && typeof bg.depth_image === "string" && BUILT_IN_BG.test(bg.depth_image))) delete bg.depth_image;
     if (bg.video !== undefined && !(bg.image && typeof bg.video === "string" && BUILT_IN_VID.test(bg.video))) delete bg.video;

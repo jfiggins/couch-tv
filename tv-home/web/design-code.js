@@ -113,6 +113,8 @@
     if (d.background && typeof d.background === "object") {
       var img = d.background.image;
       if (img !== undefined && !(typeof img === "string" && (jpegOk(img) || /^backgrounds\/[A-Za-z0-9_-]+\.(jpe?g|png|webp)$/.test(img)))) delete d.background.image;
+      // a photo for each time of day is this fork's own (design.js, background.times): a code never brings one
+      delete d.background.times;
       var cut = d.background.depth_image;
       if (cut !== undefined && (!d.background.image || !(typeof cut === "string" && (cutoutOk(cut) || /^backgrounds\/[A-Za-z0-9_-]+\.(png|webp)$/.test(cut))))) delete d.background.depth_image;
       // a video background: never inside the answer and never a link. Only a video this same store

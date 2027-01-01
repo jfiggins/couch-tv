@@ -51,6 +51,25 @@ class DesignerTvs(AioHTTPTestCase):
         d = (await (await (client or self.client).get("/api/own/design" + q)).json())["design"]
         return d and d["objects"][0]["kind"]
 
+    async def test_own_photos_and_one_for_each_time_of_day(self):
+        folder = tempfile.mkdtemp()
+        with patch.object(server, "LAUNCHER_DIR", folder):
+            jpeg = b"\xff\xd8\xff\xe0 a picture \xff\xd9"
+            r = await self.client.put("/api/own/photos", data=jpeg)
+            self.assertEqual(r.status, 200, await r.text())
+            name = (await r.json())["photo"]
+            self.assertRegex(name, r"^backgrounds/mine/photo-[0-9a-f]{16}\.jpg$")
+            with open(os.path.join(folder, *name.split("/")), "rb") as f:
+                self.assertEqual(f.read(), jpeg)
+            await self.client.put("/api/own/photos", data=jpeg)    # the same one again is not a second file
+            self.assertEqual((await (await self.client.get("/api/own/layouts")).json())["photos"], [name])
+            self.assertEqual((await self.client.put("/api/own/photos", data=b"<svg onload=x>")).status, 400)
+            self.assertEqual((await self.client.put("/api/own/photos", data=b"\xff\xd8\xff" + b"0" * bridge_routes.MAX)).status, 413)
+        background = {"image": name, "times": {"dawn": "backgrounds/scene-dawn.jpg", "night": name}}
+        r = await self.client.put("/api/own/design?tv=bedroom", data=json.dumps({**layout("clock"), "background": background}))
+        self.assertEqual(r.status, 200, await r.text())
+        self.assertEqual((await (await self.client.get("/api/own/design?tv=bedroom")).json())["design"]["background"], background)
+
     async def test_the_sleep_timer_tells_only_that_tv_and_never_when(self):
         async def mark(tv):
             text = await (await self.client.get("/own/design?tv=" + tv)).text()

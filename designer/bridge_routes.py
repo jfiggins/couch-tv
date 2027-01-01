@@ -10,6 +10,7 @@ GET            /api/own/layouts          the saved layouts, the ones to start fr
 GET PUT DELETE /api/own/layouts/<name>   one saved layout, kept in bridge/data/layouts/ (not in git)
 GET            /api/own/design?tv=<id>   the layout that TV has now, with the apps as they were changed with the remote, and
                                          "sent", which changes with every send. &have=<sent>: only "sent" when it is still that one
+PUT            /api/own/photos           a photo of your own (a JPEG), kept in tv-home/web/backgrounds/mine/ (not in git). Answers its name
 PUT            /api/own/design?tv=<id>   Send to TV: saved, then shown on that TV (no ?tv=: the default TV). &base=<sent>: the one
                                          the sender started from; 412 when the TV has a newer one, and nothing is changed
 A TV's layout is kept in the file config.json names for it under "tv_designs", or else in designer/layouts/tv-<id>.json,
@@ -19,6 +20,7 @@ GET            /designer/...             the designer's own files
 GET            /own/design               the TV asks which layout it should be showing (tv-home/web/own/live.js)
 """
 import asyncio
+import hashlib
 import json
 import os
 import re
@@ -35,6 +37,7 @@ PAGES = re.compile(r"^(|[a-z]+\.(html|css|js)|starters/[A-Za-z0-9 _-]+\.json)$")
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _-]{0,48}$")
 TILE, APP = re.compile(r"^[A-Za-z0-9_-]{1,60}\|[a-z]{1,20}$"), re.compile(r"^[A-Za-z0-9_.:-]{1,80}$")
 MAX = 4_000_000    # config._design's own limit
+MINE = "backgrounds/mine"    # your own photos, in the TV page's folder: a layout may only name a picture in there
 WAIT_S = 25        # how long a send waits for the TV to say it is showing the layout
 
 
@@ -82,12 +85,28 @@ def register(app, bridge):
             raise web.HTTPNotFound()
         return await files(request)
 
-    async def read(request):
+    async def body(request):
         raw = b""
         async for part in request.content.iter_any():
             raw += part
             if len(raw) > MAX:
-                raise bridge.ApiError(413, "That layout is too big for the TV. Try a smaller photo.")
+                raise bridge.ApiError(413, "That's too big for the TV. Try a smaller photo.")
+        return raw
+
+    async def photo(request):
+        raw = await body(request)
+        if not (raw.startswith(b"\xff\xd8\xff") and raw.endswith(b"\xff\xd9")):
+            raise bridge.ApiError(400, "That isn't a JPEG picture.")
+        folder = os.path.join(bridge.LAUNCHER_DIR, *MINE.split("/"))
+        os.makedirs(folder, exist_ok=True)
+        name = "photo-%s.jpg" % hashlib.sha256(raw).hexdigest()[:16]    # the same photo twice is one file
+        with open(os.path.join(folder, name + ".tmp"), "wb") as f:
+            f.write(raw)
+        os.replace(os.path.join(folder, name + ".tmp"), os.path.join(folder, name))
+        return bridge.ok(photo=MINE + "/" + name)
+
+    async def read(request):
+        raw = await body(request)
         try:
             design = json.loads(raw)
         except (ValueError, RecursionError):
@@ -105,7 +124,7 @@ def register(app, bridge):
     async def layouts(request):
         mine = sorted(names(SAVED, ".json"), key=lambda f: -os.path.getmtime(os.path.join(SAVED, f)))
         return web.json_response({"ok": True, "saved": [f[:-5] for f in mine], "starters": [f[:-5] for f in names(os.path.join(HERE, "starters"), ".json")],
-                                  "photos": ["backgrounds/" + f for f in names(os.path.join(bridge.LAUNCHER_DIR, "backgrounds"), ".jpg")],
+                                  "photos": [d + "/" + f for d in (MINE, "backgrounds") for f in names(os.path.join(bridge.LAUNCHER_DIR, *d.split("/")), ".jpg")],
                                   "default_tv": config.DEFAULT_TV, "tvs": [{"id": i, "name": t.name, "has": bool(config.TV_DESIGNS.get(i))} for i, t in bridge.TVS.items()]}, headers=fresh)
 
     async def one(request):
@@ -183,6 +202,7 @@ def register(app, bridge):
     r.add_get("/designer/{path:.*}", page)
     r.add_get("/remote/src/app-logos/{path:.*}", logos)    # where the TV page's sample mode looks for app icons
     r.add_get("/api/own/layouts", layouts)
+    r.add_put("/api/own/photos", photo)
     for method in ("GET", "PUT", "DELETE"):
         r.add_route(method, "/api/own/layouts/{name}", one)
     r.add_get("/api/own/design", now)

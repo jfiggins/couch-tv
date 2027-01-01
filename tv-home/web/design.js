@@ -222,6 +222,12 @@
     var own = depthImgOk(bg.depth_image);
     return own || (DEPTH_SCENE.test(src) ? (/^backgrounds\/loop-/.test(src) ? src.replace(/\.jpg$/, "-fg.png") : src.replace(/\.jpg$/, "-fg.webp")) : "");
   }
+  // background.times: a photo for each time of day, by the names app.js gives them (sunPhase). PHASE is the one
+  // showing. shot() is the photo to draw now: that time's own, else background.image.
+  var TIMES = ["dawn", "day", "dusk", "night"], PHASE = "", TURNING = "";
+  function phaseNow() { try { return hooks.phase ? hooks.phase() : ""; } catch (e) { return ""; } }
+  function shotAt(bg, phase) { bg = obj(bg); return imgOk(obj(bg.times)[phase]) || imgOk(bg.image); }
+  function shot(bg) { return shotAt(bg, PHASE); }
   // a looping video behind the home (background.video, bg-video.js): only with its still picture
   function vidOk(u) { return window.CouchVideo ? window.CouchVideo.refOk(u, { designer: DESIGNER, origin: location.origin }) : ""; }
   function cssUrl(u) { return 'url("' + String(u).replace(/["\\\n]/g, encodeURIComponent) + '")'; }
@@ -706,6 +712,14 @@
       var vid = vidOk(bg.video);
       if (vid) { out.background.video = vid; if (out.background.blur) { delete out.background.blur; note("A video background is not blurred, so the blur was taken off."); } }
       else if (bg.video !== undefined) note("That video background is not allowed: only a built in loop or a video from Couch TV Studio's store.");
+      // times: another photo for the morning, day, evening or night. The hills and the video belong to one photo, so not with these
+      var times = {}, tm = obj(bg.times);
+      TIMES.forEach(function (k) { var u = imgOk(tm[k]); if (u) times[k] = u; });
+      if (Object.keys(times).length) {
+        out.background.times = times;
+        if (out.background.video) note("A video background does not change through the day, so the video was left out.");
+        delete out.background.video; delete out.background.depth; delete out.background.depth_image;
+      }
     } else if (bg.video !== undefined) {
       note("A video background needs its still picture, so it was left out.");
     }
@@ -1241,7 +1255,7 @@
       out.push(H + ' #grid .app[data-pkg="' + p + '"]:not(.cd-free){position:relative;left:' + vw(m.x / m.s) + ";top:" + vh(m.y / m.s) + ";zoom:" + m.s + ";z-index:1}");
     });
     // your own background: a photo, or one plain colour (a black screen for a bedroom or an OLED)
-    var bg = obj(d.background), src = imgOk(bg.image), col = !src && colour(bg.colour);
+    var bg = obj(d.background), src = shot(bg), col = !src && colour(bg.colour);
     if (src || col) {
       var z = num(bg.zoom, 1, 1, 4);
       out.push(H + " #cd-bg{position:fixed;top:0;left:0;right:0;bottom:0;overflow:hidden;pointer-events:none}");
@@ -1250,7 +1264,8 @@
       else {
         out.push(H + " #cd-bg i{position:absolute;top:0;left:0;right:0;bottom:0;background-image:" + cssUrl(src) + ";background-repeat:no-repeat;background-size:" +
           (z * 100) + "vw " + (z * 100) + "vh;background-position:" + num(bg.x, 50, 0, 100) + "% " + num(bg.y, 50, 0, 100) + "%" +
-          (num(bg.blur, 0, 0, 40) ? ";filter:blur(" + num(bg.blur, 0, 0, 40) / 16 + "rem);transform:scale(1.06)" : "") + "}");
+          (num(bg.blur, 0, 0, 40) ? ";filter:blur(" + num(bg.blur, 0, 0, 40) / 16 + "rem);transform:scale(1.06)" : "") +
+          (bg.times ? ";transition:background-image 2s ease-in-out" : "") + "}");
       }
       // the video (bg-video.js puts it between the photo and the shade): placed like the photo,
       // hidden until it really plays, so the still picture shows first and stays if it cannot
@@ -2119,7 +2134,7 @@
   // your own photo shows only once it has loaded: a missing file leaves the normal scenes, never black
   var BG = { src: "", ok: false };
   function background(d) {
-    var src = imgOk(obj(d.background).image);
+    var src = shot(d.background);
     if (src !== BG.src) {
       BG = { src: src, ok: false };
       ROOT.classList.remove("cd-bg-missing");
@@ -2143,6 +2158,28 @@
     // the hills in front: one picture between the widgets behind (z 0) and in front (z 3)
     depthLayer(d);
     video(d);
+  }
+
+  // background.times: app.js asks each minute. The next photo is loaded first, so the one showing stays until then,
+  // and for good when the next one is missing.
+  function turn() {
+    if (!ON || !D || !obj(D.background).times) return;
+    var p = phaseNow(), src = shotAt(D.background, p), d = D;
+    if (p === PHASE || p === TURNING) return;
+    if (src === shot(D.background)) { PHASE = p; return; }
+    TURNING = p;
+    var next = new Image();
+    next.onload = function () {
+      if (TURNING === p) TURNING = "";
+      if (D !== d || !ON || phaseNow() !== p) return;
+      PHASE = p; BG = { src: src, ok: true };
+      ROOT.classList.remove("cd-bg-missing");
+      styleEl.textContent = css(D);
+      background(D);
+      if (hooks.clock) hooks.clock();
+    };
+    next.onerror = function () { if (TURNING === p) TURNING = ""; };
+    next.src = src;
   }
 
   // ---------------- the video background (bg-video.js) ----------------
@@ -2204,6 +2241,7 @@
     if (!design || typeof design !== "object" || Array.isArray(design)) { clear(); return; }
     D = sanitize(design);
     ON = true;
+    PHASE = phaseNow();
     ROOT.classList.add("cd");
     if (!styleEl) { styleEl = document.createElement("style"); styleEl.id = "cd-style"; document.head.appendChild(styleEl); }
     var text = css(D);
@@ -3457,6 +3495,7 @@
     // the key "Use this design?" keeps a yes under (app.js: a design the account sent to its own linked TV, with Undo)
     hashOf: hashOf,
     on: function () { return ON; },
+    turn: turn,
     // the design has its own place or size for the Keep watching row, so Card alignment leaves it alone
     placesRow: function () {
       if (!ON) return false;
@@ -3697,7 +3736,7 @@
     // the glass digits show the photo exactly behind them: worked out from where they really are
     fill: function (c, f, s, liquid) {
       var r = f.getBoundingClientRect(), ex = r.left, ey = r.top;
-      var bg = obj(D && D.background), src = BG.ok ? imgOk(bg.image) : "";
+      var bg = obj(D && D.background), src = BG.ok ? shot(bg) : "";
       if (src) {
         var z = num(bg.zoom, 1, 1, 4), ox = (z - 1) * innerWidth * num(bg.x, 50, 0, 100) / 100, oy = (z - 1) * innerHeight * num(bg.y, 50, 0, 100) / 100;
         f.style.backgroundImage = cssUrl(src);

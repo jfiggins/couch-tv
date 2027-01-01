@@ -96,7 +96,7 @@
   let sendTimer = 0;
   function send() {
     if (!ready || sendTimer) return;
-    sendTimer = setTimeout(() => { sendTimer = 0; tv().postMessage({ type: "couchtv:design", design: clone(design), seq: ++seq }, location.origin); }, 60);
+    sendTimer = setTimeout(() => { sendTimer = 0; tv().postMessage({ type: "couchtv:design", design: preview(), seq: ++seq }, location.origin); }, 60);
   }
   function check() {
     if (!ready) return;
@@ -258,19 +258,44 @@
     out.push(el("div", { className: "acts" }, el("button", { onclick: copySel, title: "Ctrl+D" }, "Duplicate"), el("button", { onclick: removeSel, title: "Delete" }, "Remove")));
     return out;
   }
+  // a photo for each time of day (background.times): the TV changes them by the sun where it is. slot: the one being
+  // picked, which is also the one the preview shows
+  const TIMES = [["dawn", "Morning"], ["day", "Day"], ["dusk", "Evening"], ["night", "Night"]], BUILT = { dawn: "backgrounds/scene-dawn.jpg", day: "backgrounds/scene-water.jpg", dusk: "backgrounds/scene-golden.jpg", night: "backgrounds/scene-night.jpg" };
+  let slot = "day";
+  const url = u => u.startsWith("data:") ? u : "/tv/" + u;
+  function preview() {
+    const d = clone(design), bg = d.background;
+    if (bg && bg.times) { bg.image = bg.times[slot] || bg.image; delete bg.times; }
+    return d;
+  }
+  function usePhoto(u, darken) {
+    const bg = design.background || {};
+    if (bg.times) { bg.times[slot] = u; if (slot === "day") bg.image = u; }   // image: what shows if a time has none
+    else design.background = { image: u, darken: bg.image ? bg.darken : darken };
+    changed();
+  }
   function screenProps() {
     const bg = design.background = design.background || {}, out = [el("h2", {}, "Screen background")];
-    const mode = bg.image ? "photo" : "colour";
     const file = el("input", { type: "file", accept: "image/*", hidden: true, onchange: () => file.files[0] && photo(file.files[0]) });
-    if (mode === "photo") {
-      const slide = el("input", { type: "range", min: 0, max: 0.9, step: 0.05, value: bg.darken || 0, onchange: () => { bg.darken = +slide.value; changed(); } });
-      out.push(row("Darken", slide), el("div", { className: "acts" }, el("button", { onclick: () => file.click() }, "Change photo"), el("button", { onclick: () => { design.background = { colour: "#1b2a4a", colour2: "#0a0d16", angle: 160 }; changed(); } }, "Use colors instead")));
+    const own = t => el("button", { onclick: () => file.click() }, t), slide = el("input", { type: "range", min: 0, max: 0.9, step: 0.05, value: bg.darken || 0, onchange: () => { bg.darken = +slide.value; changed(); } });
+    out.push(row("Change through the day", tick(bg.times, on => {
+      if (on) design.background = { image: bg.image || BUILT.day, darken: bg.image ? bg.darken : 0.2, times: Object.assign({}, BUILT, bg.image ? { day: bg.image } : {}) };
+      else { bg.image = bg.times[slot] || bg.image; delete bg.times; }
+      changed();
+    })));
+    if (bg.times) {
+      out.push(el("div", { className: "times" }, ...TIMES.map(([k, t]) => el("button", { ariaPressed: String(slot === k), onclick: () => { slot = k; send(); drawProps(); } }, el("img", { src: url(bg.times[k] || bg.image), alt: "" }), t))),
+        el("p", { className: "dim" }, "Pick a time, then a photo for it. The TV changes them by the sunrise and sunset where you live."));
+    }
+    if (bg.image) {
+      out.push(row("Darken", slide), el("div", { className: "acts" }, own("Use your own photo"), bg.times ? null : el("button", { onclick: () => { design.background = { colour: "#1b2a4a", colour2: "#0a0d16", angle: 160 }; changed(); } }, "Use colors instead")));
     } else {
       [["colour", "Top color", "#1b2a4a"], ["colour2", "Bottom color", "#0a0d16"]].forEach(([k, t, d]) => { const c = el("input", { type: "color", value: bg[k] || d, onchange: () => { bg.colour = bg.colour || "#1b2a4a"; bg[k] = c.value; changed(); } }); out.push(row(t, c)); });
-      out.push(el("div", { className: "acts" }, el("button", { onclick: () => file.click() }, "Use a photo")));
+      out.push(el("div", { className: "acts" }, own("Use your own photo")));
     }
-    const shown = backgrounds.filter(b => !/@2x|-glass|\/loop-/.test(b)), title = b => b.replace(/^backgrounds\/(scene-)?(w-)?|\.jpg$/g, "").replace(/-/g, " ");
-    if (shown.length) out.push(el("h3", {}, "Built-in photos"), el("div", { className: "photos" }, ...shown.map(b => el("button", { title: title(b), ariaLabel: title(b), ariaPressed: String(bg.image === b), onclick: () => { design.background = { image: b, darken: 0.2 }; changed(); } }, el("img", { src: "/tv/" + b, alt: "", loading: "lazy" })))));
+    const now = bg.times ? bg.times[slot] : bg.image, title = b => /\/photo-/.test(b) ? "your photo" : b.replace(/^backgrounds\/(mine\/)?(scene-)?(w-)?|\.jpg$/g, "").replace(/-/g, " ");
+    const shown = backgrounds.filter(b => !/@2x|-glass|\/loop-/.test(b));
+    if (shown.length) out.push(el("h3", {}, bg.times ? "Photos for " + TIMES.find(t => t[0] === slot)[1].toLowerCase() : "Photos"), el("div", { className: "photos" }, ...shown.map(b => el("button", { title: title(b), ariaLabel: title(b), ariaPressed: String(now === b), onclick: () => usePhoto(b, 0.2) }, el("img", { src: url(b), alt: "", loading: "lazy" })))));
     // one look for every tile with a box; a clock with no box keeps none
     const all = (panel, corners) => { design.objects.forEach(o => { const st = o.style = o.style || {}; if (st.panel === "none" || /clock|^date$/.test(o.kind)) return; delete st.colour; st.panel = panel; st.corners = corners; }); changed(); };
     out.push(el("h3", {}, "All tiles"), el("div", { className: "acts", style: "margin-top:0" }, el("button", { onclick: () => all("glass", "round") }, "Frosted glass"), el("button", { onclick: () => all("solid", "round") }, "Solid")));
@@ -279,13 +304,18 @@
     out.push(file, el("h3", {}, "Tips"), el("p", { className: "dim" }, "Click a tile to change it. Drag to move, or drag a corner to resize. Hold Alt to turn off snapping. Arrow keys nudge the selected tile."));
     return out;
   }
-  // a photo is shrunk to the TV's own size and kept inside the layout
+  // a photo is shrunk to the TV's own size and kept on the bridge; the layout only names it, so four of them still fit
   async function photo(f) {
     try {
       const img = await createImageBitmap(f), k = Math.max(W / img.width, H / img.height), c = el("canvas", { width: W, height: H });
       c.getContext("2d").drawImage(img, (W - img.width * k) / 2, (H - img.height * k) / 2, img.width * k, img.height * k);
-      design.background = { image: c.toDataURL("image/jpeg", 0.82), darken: 0.3 }; changed();
-    } catch (e) { say("That picture couldn't be opened. Try a JPG or PNG.", true); }
+      img.close();
+      const b = await new Promise(r => c.toBlob(r, "image/jpeg", 0.85));
+      say("Adding your photo\u2026");
+      const p = (await api("photos", { method: "PUT", body: b })).photo;
+      if (!backgrounds.includes(p)) backgrounds.unshift(p);
+      usePhoto(p, 0.3); say("");
+    } catch (e) { say(e.status || /bridge/.test(e.message) ? e.message : "That picture couldn't be opened. Try a JPG or PNG.", true); }
   }
 
   // ---------- trying it with the remote ----------

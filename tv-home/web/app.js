@@ -1774,6 +1774,8 @@
     if (window.Reminders) window.Reminders.tick();
     document.body.classList.toggle("night", h >= 21 || h < 6);
     if (NIGHT) { glassClock(hm); if (SUN_SYNC) applySunSync(); updateAmbientWeather(); }
+    // a design with a photo for each time of day (background.times)
+    if (typeof CouchDesign !== "undefined" && CouchDesign.on() && CouchDesign.turn && sceneMayChange()) CouchDesign.turn();
     if (quickReady) renderQuick();
   }
 
@@ -14031,6 +14033,7 @@
       // a design's video background keeps its still picture with Lighter home or in power save
       videoEnv: function () { var ps = false; try { ps = !!(TV && TV.powerSave && TV.powerSave()); } catch (e) {} return { lighter: LIGHTER, powerSave: ps }; },
       clock: function () { glassShown = ""; clock(); musicPopNewPhoto(); },
+      phase: sunPhase,
       apps: function () { renderGrid(); },
       guest: function () { return guestModeOn(); },
       row: function () { applySpotifyAlign(); },
