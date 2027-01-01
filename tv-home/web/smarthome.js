@@ -567,9 +567,10 @@
   // home and the home is in front: nothing at all while an app plays or with no widget for it. Each
   // answer that changes something draws the design again (CouchDesign.dataChanged). Pictures are
   // kept here in memory only; nothing read here is ever sent anywhere.
-  var WIDGET_ACTIONS = ["controls", "set", "sensors", "history", "energy", "speakers", "volume", "playpause", "bell", "still", "ringstill"];
-  var LIVE = { controls: null, sensors: null, hist: {}, energy: null, speakers: null, bell: null, ring: null, stills: {}, at: {}, busy: {} };
-  var EVERY = { controls: 10000, sensors: 60000, hist: 900000, energy: 300000, speakers: 10000, bell: 8000 };
+  var WIDGET_ACTIONS = ["controls", "set", "sensors", "history", "energy", "speakers", "volume", "playpause", "bell", "still", "ringstill", "seen"];
+  var LIVE = { seen: {}, seenAt: {}, controls: null, sensors: null, hist: {}, energy: null, speakers: null, bell: null, ring: null, stills: {}, at: {}, busy: {} };
+  var EVERY = { controls: 10000, sensors: 60000, hist: 900000, energy: 300000, speakers: 10000, bell: 8000, seen: 2000 };
+  var SEEN_FOR = 30000;   // a tile with a sensor of its own stays this long after the sensor goes off
   var liveTimer = null;
   function shown(kind) { return !!document.querySelector(".cd-layer .cw-k-" + kind); }
   function changed(key, value) {
@@ -597,6 +598,19 @@
     Object.keys(want).forEach(function (e) {
       if (!i.sensors.some(function (s) { return s.entity === e; }) || !due("hist:" + e, EVERY.hist)) return;
       read("hist:" + e, "history", e, function (r) { if (r.ok) { LIVE.hist[e] = { start: r.start, points: r.points || [] }; changed("hist_" + e, r.points); } });
+    });
+    // the sensor a camera tile waits for (data-ha-when, set by widgets.js): the tile is there while it is on
+    [].forEach.call(document.querySelectorAll(".cd-layer [data-ha-when]"), function (el) {
+      var e = el.getAttribute("data-ha-when"), cam = el.getAttribute("data-ha-cam");
+      if (!due("seen:" + e, EVERY.seen)) return;
+      read("seen:" + e, "seen", e, function (r) {
+        if (r.ok && r.on) LIVE.seenAt[e] = Date.now();
+        var is = !!LIVE.seenAt[e] && Date.now() - LIVE.seenAt[e] < SEEN_FOR;
+        if (is === !!LIVE.seen[e]) return;
+        LIVE.seen[e] = is;
+        if (!is) delete LIVE.stills[cam];   // the next visit never opens on the last one's picture
+        changed("seen_" + e, is);
+      });
     });
     if (i.energy && shown("energy") && due("energy", EVERY.energy))
       read("energy", "energy", "", function (r) { LIVE.energy = r; changed("energy", [r.ok, r.total, r.error, r.hours && r.hours.join(",")]); });
@@ -637,7 +651,7 @@
     startLive();
     var i = info();
     return { info: { controls: i.controls, cameras: i.cameras, sensors: i.sensors, speakers: i.speakers, energy: i.energy, doorbell: i.doorbell, doorbell_camera: i.doorbell_camera },
-      controls: LIVE.controls, sensors: LIVE.sensors, hist: LIVE.hist, energy: LIVE.energy, speakers: LIVE.speakers, bell: LIVE.bell, ring: LIVE.ring, stills: LIVE.stills };
+      controls: LIVE.controls, sensors: LIVE.sensors, hist: LIVE.hist, energy: LIVE.energy, speakers: LIVE.speakers, bell: LIVE.bell, ring: LIVE.ring, stills: LIVE.stills, seen: LIVE.seen };
   }
 
   // ---------------- a TV whose home a computer runs ----------------

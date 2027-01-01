@@ -3692,6 +3692,8 @@ async def h_calendar(request):
 # The address and token stay on this computer: the page gets names and readings only. Nothing here
 # goes in the action history or the log (a reading or a name is the household's own).
 HA = smarthome.Home(config.DATA, config.CONFIG.get("home_assistant"), os.environ.get("HOME_ASSISTANT_TOKEN"))
+HA.waited_for = lambda: {(o.get("opts") or {}).get("when") for d in [config.DESIGN, *config.TV_DESIGNS.values()] if d
+                         for o in d.get("objects") or [] if isinstance(o, dict) and isinstance(o.get("opts") or {}, dict)}
 # Philips Hue and AirTouch 5 with no Home Assistant (bridge/direct.py): their lights and zones join
 # the same answers, for every TV this computer serves
 HA.direct = direct.Direct(config.DATA, config.CONFIG)

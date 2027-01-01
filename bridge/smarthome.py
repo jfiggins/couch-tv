@@ -604,6 +604,10 @@ class Home:
         except ValueError:
             return None
 
+    def waited_for(self):
+        """The sensors camera tiles wait for (opts.when). server.py answers it from the TVs' layouts."""
+        return set()
+
     async def state(self, s, entity):
         return await self._json(s, "/api/states/" + entity)
 
@@ -837,6 +841,12 @@ class Home:
             if not kind:
                 return failed
             return {"ok": True, "src": "data:image/%s;base64,%s" % (kind, base64.b64encode(data).decode())}
+        if action == "seen":
+            # the sensor a layout's camera tile waits for: on or off, and only one that a layout names
+            if not BELL.fullmatch(entity) or entity not in self.waited_for():
+                return refused
+            st = await self.state(s, entity)
+            return {"ok": True, "on": st.get("state") == "on"} if st else failed
         if action == "ringstill":
             return {"ok": False, "error": "none"} if s["doorbell"] else refused
         return refused
@@ -985,4 +995,4 @@ class Home:
 
 
 ACTIONS = {"climate", "temp", "mode", "fan", "on", "off", "scene", "controls", "set", "sensors", "history", "energy",
-           "speakers", "volume", "playpause", "bell", "still", "ringstill"}
+           "speakers", "volume", "playpause", "bell", "still", "ringstill", "seen"}
