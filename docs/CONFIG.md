@@ -740,6 +740,19 @@ and takes it back if you remove the doorbell later. `undo.sh` takes it back too.
 video, only stills, and no sound. The card only shows while the couch-tv app is running, which is
 normally all the time because it is the home screen.
 
+**Notifications over any app** (Android TV and Google TV, with the bridge). Set `"notifications": true` in
+`home` and run `apply.sh` again: it sends the setting and allows "display over other apps". Then anything that
+can reach the bridge can show a card at the top right, over whatever is playing:
+
+```
+POST /api/notify   {"title": "Laundry", "message": "The washer is done", "seconds": 10, "tv": "tv"}
+```
+
+`title`, `seconds` (3 to 60, else 8) and `tv` may be left out. With a pairing key it needs
+`Authorization: Bearer <key>` like every other call. The card never takes the remote. A notification sent
+while the TV is off is dropped, not shown later: the answer then says `"listening": false`. It needs a
+couch-tv app with `Notices.kt` in it; an older one never asks for notifications.
+
 **The smart home widgets** (couch-tv Studio designs: Control Centre, Camera, Doorbell, Solar and
 energy, Sensor, Speakers). Each shows only what this section lists; a design can only pick among
 them by entity id, and a TV without them shows the widget's set up card instead. They are asked only

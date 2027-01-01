@@ -60,6 +60,7 @@ import rooms
 import matter
 import airplay
 import pool
+import notices
 import say
 import phonepage
 import appicons
@@ -2483,6 +2484,28 @@ async def h_say_message(request):
     data = await body(request)
     return ok(message=say.message(_current.get(), data.get("text"), data.get("from"), data.get("seconds"),
                                   data.get("kind")))
+
+
+# ---------- notifications over whatever is playing (notices.py) ----------
+async def h_notify(request):
+    data = await body(request)
+    n = notices.send(_current.get(), data.get("message"), data.get("title"), data.get("seconds"))
+    # listening false: the TV is off, or its app has no notifications switched on, so nobody sees it
+    return ok(notice=n, listening=notices.listening(_current.get()))
+
+
+async def h_notify_wait(request):
+    """The TV app waits here (long poll) for the next notification."""
+    q = request.query
+    try:
+        after = int(q["after"]) if q.get("after") else None
+        wait = int(q.get("wait") or 0)
+    except ValueError:
+        raise ValueError("after and wait must be whole numbers")
+    def gone():
+        return request.transport is None or request.transport.is_closing()
+    out, cursor = await notices.wait(_current.get(), after, wait, gone)
+    return ok(notices=out, cursor=cursor)
 
 
 async def h_say_design(request):
@@ -6353,6 +6376,8 @@ def make_app():
     r.add_post("/api/ask", h_ask)
     r.add_get("/api/say", h_say)
     r.add_post("/api/say/message", h_say_message)
+    r.add_get("/api/notify", h_notify_wait)
+    r.add_post("/api/notify", h_notify)
     r.add_post("/api/say/design", h_say_design)
     r.add_post("/api/say/scene", h_say_scene)
     r.add_get("/api/tizen/next", h_tizen_next)
@@ -6518,6 +6543,10 @@ def make_app():
 
     app.on_startup.append(on_startup)
     app.on_cleanup.append(on_cleanup)
+
+    async def on_shutdown(_):
+        notices.release()   # a TV waiting for a notification must not hold up a restart
+    app.on_shutdown.append(on_shutdown)
     return app
 
 

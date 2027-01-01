@@ -482,6 +482,8 @@ def _home(h):
     clock = str(h.get("clock") or "").lower()
     if clock in ("12h", "24h"):
         out["clock"] = clock
+    if h.get("notifications") is True:   # cards over any app, sent to /api/notify (notices.py, Notices.kt)
+        out["notifications"] = True
     if isinstance(h.get("clock_seconds"), bool):
         out["clock_seconds"] = h["clock_seconds"]
     if h.get("language") in LANGUAGES:

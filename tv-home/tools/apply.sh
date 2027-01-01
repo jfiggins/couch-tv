@@ -292,9 +292,14 @@ SMART=$("$PY" "$HERE/home-config.py" --ha --check)
 # the page's settings, and is never printed. "none" (no channels, or no key) takes a kept key off the TV.
 TW64=$("$PY" "$HERE/home-config.py" --twitch)
 echo "     $(echo "$SMART" | head -1)"
-# The doorbell card shows over other apps, which needs "display over other apps". Only granted
-# when a doorbell is set up; taken back if one was set up before and is not any more.
-if echo "$SMART" | grep -qx doorbell; then
+# The doorbell card and notifications (home.notifications, Notices.kt) show over other apps, which needs
+# "display over other apps". Only granted when one of them is set up; taken back when neither is any more.
+NOTICES=
+if "$PY" -c "import sys; sys.path.insert(0, '$ROOT/bridge'); import config; sys.exit(0 if config._home(config.CONFIG.get('home') or {}).get('notifications') else 1)" 2>/dev/null; then
+  NOTICES=1
+  echo "     notifications over other apps: on"
+fi
+if [ -n "$NOTICES" ] || echo "$SMART" | grep -qx doorbell; then
   "$PY" "$T" shell "appops set app.couchtv.launcher SYSTEM_ALERT_WINDOW allow"
 elif "$PY" "$T" shell "appops get app.couchtv.launcher SYSTEM_ALERT_WINDOW" 2> /dev/null | grep -q allow; then
   "$PY" "$T" shell "appops set app.couchtv.launcher SYSTEM_ALERT_WINDOW default"

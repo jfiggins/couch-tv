@@ -254,6 +254,7 @@ class MainActivity : Activity() {
         registerScreenOn()
         askWatchNextPermission()
         Doorbell.start(this)   // smart home (optional): nothing happens unless a doorbell is set up
+        Notices.start(this)    // notifications over other apps (home.notifications): off unless config.json has it
         FireWatch.ensure(this)   // Fire TV only, and only once a computer has switched it on
         main.postDelayed({ FireWatch.rebindIfUnbound(applicationContext) }, 10_000L)   // listed but not bound after a force-stop
         // the listener is static and lives longer than this activity: hold it weakly, and clear it in onDestroy
@@ -604,6 +605,7 @@ class MainActivity : Activity() {
         }
         e.apply()
         choicesSaved()
+        Notices.start(this)                 // home.notifications, the bridge or the key may have changed
         HomeAssistant.readExtras(this, i)   // smart home ("ha_b64"), kept apart from the page's settings
         TwitchKey.readExtras(this, i)       // Live now's Twitch app key ("twitch_b64"), kept apart too
         AccountLink.readExtras(this, i)     // Couch TV Setup: "account_link" and "design_code", kept apart too
