@@ -3529,6 +3529,8 @@
     hashOf: hashOf,
     on: function () { return ON; },
     turn: turn,
+    // the photo on the home now, once it has loaded (own/bgcolour.js reads its colour)
+    photo: function () { return ON && D && BG.ok ? shot(D.background) : ""; },
     // the design has its own place or size for the Keep watching row, so Card alignment leaves it alone
     placesRow: function () {
       if (!ON) return false;

@@ -811,6 +811,15 @@ def _tv_designs(v):
 TV_DESIGNS = _tv_designs(CONFIG.get("tv_designs"))
 
 
+def _background_colour(v):
+    """"background_colour": {"<tv id>": "input_text.<name>"}: where a TV's photo colour goes in Home Assistant. Only a text
+    helper, so this can never switch anything by itself."""
+    return {str(k): e for k, e in (v.items() if isinstance(v, dict) else []) if isinstance(e, str) and re.fullmatch(r"input_text\.[a-z0-9_]{1,80}", e)}
+
+
+BACKGROUND_COLOUR = _background_colour(CONFIG.get("background_colour"))
+
+
 def _design_store(u):
     """couch-tv Studio's design store (docs/CONFIG.md, "Design"): the one server the TV may ask for a
     design by code. https only (plain http only to this computer, for development); no path."""

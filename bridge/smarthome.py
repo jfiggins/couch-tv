@@ -615,6 +615,13 @@ class Home:
         code, _ = await self.authed(s, "POST", "/api/services/%s/%s" % (domain, svc), data, 512 * 1024)
         return 200 <= code < 300
 
+    async def write_text(self, entity, text):
+        """Put a text into an input_text helper (the photo's colour, server.h_background_colour)."""
+        s = self.settings()
+        if not s:
+            return {"ok": False, "error": "off"}
+        return {"ok": True} if await self.service(s, "input_text", "set_value", {"entity_id": entity, "value": text}) else {"ok": False, "error": "failed"}
+
     async def history(self, s, entity, frm, to, limit=6 * 1024 * 1024):
         path = "/api/history/period/%s?filter_entity_id=%s&end_time=%s&minimal_response&no_attributes" % (iso_utc(frm), entity, iso_utc(to))
         h = await self._json(s, path, limit)

@@ -3848,6 +3848,19 @@ async def h_ha(request):
 
 
 @tv_or_paired
+async def h_background_colour(request):
+    """The main colour of the photo on this TV's home ({rgb: [r, g, b]}, own/bgcolour.js), written as "r,g,b" into the Home
+    Assistant text helper config.json names for the TV. An automation there sets the lights."""
+    rgb = (await body(request)).get("rgb")
+    entity = config.BACKGROUND_COLOUR.get(_current.get())
+    if not entity:
+        return ok(result={"ok": False, "error": "off"})
+    if not isinstance(rgb, list) or len(rgb) != 3 or any(type(v) is not int or not 0 <= v <= 255 for v in rgb):
+        raise ApiError(400, "rgb must be three whole numbers from 0 to 255")
+    return ok(result=await HA.write_text(entity, ",".join(map(str, rgb))))
+
+
+@tv_or_paired
 async def h_ha_room(request):
     """The TV's page hands over the room its account gave it ({room}: details.rooms[<account tv id>], or null for none).
     A TV sets its own room only; a paired phone or this computer names the TV with "tv"."""
@@ -6442,6 +6455,7 @@ def make_app():
     r.add_post("/api/ha/save", h_ha_save)
     r.add_post("/api/ha/forget", h_ha_forget)
     r.add_post("/api/ha/room", h_ha_room)
+    r.add_post("/api/background-colour", h_background_colour)
     r.add_post("/api/ha/phone", h_ha_phone)
     HA_PHONE.routes(r)
     r.add_post("/api/ha/direct", h_direct)

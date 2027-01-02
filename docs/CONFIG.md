@@ -770,6 +770,18 @@ opens the house from a TV remote), and anything Home Assistant cannot reach (Sma
 we don't list, says how to add one). On Samsung, LG and the other web TVs smart home needs the home
 computer on; the doorbell card that slides in over apps needs a Google TV, Android TV or Fire TV.
 
+### Lights that follow the background (option B, this fork)
+
+```json
+"background_colour": { "living-room": "input_text.tv_background_color" }
+```
+
+When another photo shows on that TV's home, the bridge writes its main colour into that Home Assistant text
+helper as `r,g,b` (for example `255,120,40`). Make the helper first (Settings, Devices and services, Helpers,
+Text), then an automation that runs when it changes and sets your lights. The colour is made strong enough to
+show on a light strip, and a grey photo gives a warm white. It needs a layout with a photo as its background. It does
+not follow shows, apps or the built in scenes. Restart the bridge after changing it.
+
 ## Philips Hue and AirTouch 5 with no Home Assistant (option B)
 
 With a computer at home, couch-tv talks to a Philips Hue bridge and an AirTouch 5 aircon console

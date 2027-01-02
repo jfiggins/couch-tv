@@ -13282,6 +13282,8 @@
     // guest mode was changed on the phone (own/live.js): private things go at once, whatever is open
     guestMode: function () { return guestModeSync().then(function () { if (TUNE && !tuneCan()) tuneClose(); refreshAt = 0; return refresh(); }); },
     // the sleep timer was set or changed on the phone (own/live.js)
+    // the main colour of the home's photo, for the lights by the TV (own/bgcolour.js)
+    backgroundColour: function (rgb) { return OFFLINE || MOCK ? Promise.resolve({ result: { ok: false, error: "off" } }) : api("POST", "/api/background-colour", { rgb: rgb }); },
     sleepTimer: function () { return OFFLINE ? Promise.resolve() : readSleep().then(sleepChanged); },
     // the launcher's file picker has copied the chosen photos into its own storage (Home settings)
     photosAdded: function (names) { photosAdded(names); },
