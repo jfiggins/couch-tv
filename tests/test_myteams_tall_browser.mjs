@@ -1,4 +1,4 @@
-// My teams in a tall, slim card: one full row for each team from the heading to the bottom, and no line cut off.
+// My teams in a tall, slim card: one full row for each team from top to bottom, and no line cut off.
 // COUCHTV_PLAYWRIGHT=<folder with Playwright> node tests/test_myteams_tall_browser.mjs [picture.png]
 import { createRequire } from "node:module";
 import http from "node:http";
@@ -38,15 +38,18 @@ await page.route("**/site.api.espn.com/**", (r) => {
   const key = Object.keys(FEED).find((k) => r.request().url().includes(k));
   return r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(key ? FEED[key] : { events: [] }) });
 });
+// the Rays' logo can't be read: their letters stay
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64"), logos = [];
+await page.route("**/a.espncdn.com/**", (r) => { logos.push(r.request().url()); return /mlb\/[^/]*\/tb\.png/.test(r.request().url()) ? r.fulfill({ status: 404, body: "" }) : r.fulfill({ contentType: "image/png", body: PNG }); });
 await page.goto(BASE + "&reset=1");
 await page.evaluate((d) => { localStorage.clear(); localStorage.setItem("tvdesigner.design", JSON.stringify(d)); }, DESIGN);
 await page.goto(BASE + "&design=local&weblive=1");
-await page.waitForFunction(() => /My teams/.test((document.querySelector('[data-obj="teams"]') || {}).innerText || ""), null, { timeout: 15000 });
+await page.waitForFunction(() => /Bengals/.test((document.querySelector('[data-obj="teams"]') || {}).innerText || ""), null, { timeout: 15000 });
 await page.waitForTimeout(300);
 const r = await page.evaluate(() => {
   const box = document.querySelector('[data-obj="teams"]'), B = box.getBoundingClientRect(), all = [...box.querySelectorAll("*")];
-  const col = all.find((e) => e.children.length === 5 && getComputedStyle(e).flexDirection === "column"), rows = col ? [...col.children].slice(1) : [];
-  return { text: box.innerText, h: B.height, rows: rows.map((e) => { const q = e.getBoundingClientRect(); return [Math.round(q.top - B.top), Math.round(q.height), e.scrollHeight - e.clientHeight]; }),
+  const col = all.find((e) => e.children.length === 4 && getComputedStyle(e).flexDirection === "column"), rows = col ? [...col.children] : [];
+  return { text: box.innerText, h: B.height, logos: [...box.querySelectorAll("img")].filter((i) => i.naturalWidth && getComputedStyle(i).visibility === "visible").length, rows: rows.map((e) => { const q = e.getBoundingClientRect(); return [Math.round(q.top - B.top), Math.round(q.height), e.scrollHeight - e.clientHeight]; }),
     cut: all.filter((e) => e.clientWidth && e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent) };
 });
 ok(r.rows.length === 4, "four team rows, " + JSON.stringify(r.rows));
@@ -56,6 +59,9 @@ ok(r.rows.every((x) => x[2] <= 1), "no row is taller than its place, " + JSON.st
 ok(!r.cut.length, "no line is cut, " + r.cut.join(" | "));
 ok(/Live/.test(r.text) && /3\u20132/.test(r.text) && /vs Golden Knights/.test(r.text), "the live game and its score");
 ok(/Season over/.test(r.text) && !/98-64|75-87/.test(r.text), "out of season: no old record");
+ok(!/My teams/.test(r.text), "no heading when the layout gives no title");
+ok(r.logos === 3 && /\bTB\b/.test(r.text) && !/\bCIN\b/.test(r.text), "three logos, and letters for the one that can't be read, " + r.logos);
+ok(logos.length && logos.every((u) => /\/500-dark\//.test(u)), "a dark card takes the logos made for dark, " + logos[0]);
 // shorter, under another tile: out of season takes two lines; with every team in season the last results go
 const short = async (events) => {
   if (events) for (const k of Object.keys(FEED)) FEED[k].events = events;
@@ -63,11 +69,11 @@ const short = async (events) => {
   const d = JSON.parse(JSON.stringify(DESIGN)); Object.assign(d.objects[0], { y: 260, h: 552 });
   await page.evaluate((x) => { localStorage.clear(); localStorage.setItem("tvdesigner.design", JSON.stringify(x)); }, d);
   await page.goto(BASE + "&design=local&weblive=1");
-  await page.waitForFunction(() => /My teams/.test((document.querySelector('[data-obj="teams"]') || {}).innerText || ""), null, { timeout: 15000 });
+  await page.waitForFunction(() => /Bengals/.test((document.querySelector('[data-obj="teams"]') || {}).innerText || ""), null, { timeout: 15000 });
   await page.waitForTimeout(300);
   return page.evaluate(() => {
-    const all = [...document.querySelectorAll('[data-obj="teams"] *')], col = all.find((e) => e.children.length === 5 && getComputedStyle(e).flexDirection === "column");
-    return { text: document.querySelector('[data-obj="teams"]').innerText, over: col ? [...col.children].slice(1).filter((e) => e.scrollHeight > e.clientHeight + 1 || [...e.children].some((c) => c.offsetHeight > e.clientHeight)).map((e) => e.textContent) : ["no rows"],
+    const all = [...document.querySelectorAll('[data-obj="teams"] *')], col = all.find((e) => e.children.length === 4 && getComputedStyle(e).flexDirection === "column");
+    return { text: document.querySelector('[data-obj="teams"]').innerText, over: col ? [...col.children].filter((e) => e.scrollHeight > e.clientHeight + 1 || [...e.children].some((c) => c.offsetHeight > e.clientHeight)).map((e) => e.textContent) : ["no rows"],
       cut: all.filter((e) => e.clientWidth && e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent) };
   });
 };

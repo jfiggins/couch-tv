@@ -146,6 +146,29 @@
       { id: "mlb:cin", name: "Reds", abbr: "CIN", colour: "#c6011f", record: "", games: [g("4", 85, "pre", true, "Cardinals", "", "", "")] },
       { id: "mlb:tb", name: "Rays", abbr: "TB", colour: "#092c5c", record: "", games: [g("5", 85, "pre", false, "Yankees", "", "", "")] }];
   }
+  // A team's logo, from ESPN's picture server at a small size (the full ones are 500 px). Its "dark" set is made
+  // for a dark card. The team's letters on its colour show until the logo is here, and stay if it can't be read.
+  var HAVE = {};   // logos already loaded, so a redraw never flashes the letters
+  function logoUrl(id, onDark) { var x = id.split(":"); return "https://a.espncdn.com/combiner/i?img=/i/teamlogos/" + x[0] + "/" + (onDark ? "500-dark" : "500") + "/" + x[1] + ".png&w=200&h=200"; }
+  function badge(E, t, size, letters, margin, onDark) {
+    var px = function (n) { return Math.round(n) + "px"; }, col = t.colour || "#3a3f4a", url = logoUrl(t.id, onDark);
+    var plate = E("div", "", "position:absolute;left:0;top:0;width:100%;height:100%;border-radius:" + px(size * 0.28) + ";background:" + col + ";color:" + root.CouchWidgets.autoInk(col) +
+      ";display:flex;align-items:center;justify-content:center;font-weight:800;font-size:" + px(letters) + ";box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.22)", [t.abbr]);
+    var img = root.document.createElement("img"), box = E("div", "", "position:relative;flex:none;width:" + px(size) + ";height:" + px(size) + ";margin:" + margin, [plate, img]);
+    // "" and not "visible", which would show through a page still hidden for its fade in
+    var show = function () { HAVE[url] = true; img.style.visibility = ""; plate.style.display = "none"; };
+    img.alt = ""; img.style.cssText = "position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain;visibility:hidden";
+    img.onload = show; img.onerror = function () { if (img.parentNode) img.parentNode.removeChild(img); plate.style.display = "flex"; };
+    if (HAVE[url]) show();
+    img.src = url;
+    return box;
+  }
+  // light words mean a dark card
+  function darkCard(sh, env) {
+    var own = sh && sh.root && sh.root.style.getPropertyValue("--ink"), c = own ? sh.ink : (env.look || {}).ink;
+    if (typeof c === "string") { c = /^#[0-9a-f]{6}$/i.test(c) ? [1, 3, 5].map(function (i) { return parseInt(c.substr(i, 2), 16); }) : null; }
+    return !c || c[0] + c[1] + c[2] > 384;
+  }
   // one line for sure: a long opponent goes by its letters
   function shortLast(g) {
     var w = lastWords(g);
@@ -156,7 +179,7 @@
     var f = function (n) { return Math.max(22, Math.round(n * s)) + "px"; }, p = function (n) { return Math.round(n * s) + "px"; };
     var line = function (size, css, kids) { return E("div", "", "font-size:" + f(size) + ";line-height:1.22;" + css, kids); };
     var rows = list.map(function (v) {
-      var t = v.t, g = v.live, n = v.next, col = t.colour || "#3a3f4a", lines;
+      var t = v.t, g = v.live, n = v.next, lines;
       if (v.gone) lines = [line(24, SUB, ["Couldn't load, trying again"])];
       else if (g) lines = [line(24, "font-weight:650", [E("span", "", c.PILL + "margin-right:" + p(10), ["Live"]), g.detail || ""]), line(24, SUB, [versus(g)])];
       else if (v.kind === "off" && !c.even) lines = [line(23, SUB, [offWords(v, c.now)])];
@@ -165,17 +188,17 @@
         .concat(v.last && c.last ? [line(23, SUB, [c.even ? lastWords(v.last) : shortLast(v.last)])] : []);
       var size = v.kind === "off" && !c.even ? 50 : 64, grow = c.even ? 1 : v.kind === "off" ? 72 : v.last && c.last && !g ? 136 : 108;
       return E("div", "", "display:flex;align-items:center;flex:" + grow + " 1 0;min-height:0;border-top:1.5px solid rgba(255,255,255,.14)", [
-        E("div", "", "flex:none;width:" + p(size) + ";height:" + p(size) + ";margin:0 " + p((64 - size) / 2) + ";border-radius:" + p(size * 0.28) + ";background:" + col + ";color:" + root.CouchWidgets.autoInk(col) +
-          ";display:flex;align-items:center;justify-content:center;font-weight:800;font-size:" + p(size * 0.36) + ";box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.22)", [t.abbr]),
+        badge(E, t, size * s, size * 0.36 * s, "0 " + p((64 - size) / 2), c.dark),
         E("div", "", "flex:1;min-width:0;margin-left:" + p(16), [E("div", "", "display:flex;align-items:baseline", [line(31, "font-weight:740;min-width:0", [t.name]),
           t.record && v.kind === "on" ? line(23, SUB + "flex:none;margin-left:" + p(12) + ";font-weight:600", [t.record]) : null])].concat(lines)),
         g ? E("div", "", "flex:none;margin-left:" + p(12) + ";font-size:" + f(42) + ";font-weight:800;font-variant-numeric:tabular-nums", [g.us + "\u2013" + g.them]) : null]);
     });
-    rows.unshift(E("div", "", "display:flex;align-items:center;justify-content:space-between;flex:none;height:52px", [
+    if (!c.head) rows[0].style.borderTop = "0";
+    else rows.unshift(E("div", "", "display:flex;align-items:center;justify-content:space-between;flex:none;height:52px", [
       E("span", "", SUB + "font-size:" + f(25) + ";font-weight:680", [c.title]), c.note ? E("span", "", SUB + "font-size:" + f(22), [c.note]) : null]));
     c.K.add(box, E("div", "", "height:100%;box-sizing:border-box;padding:0 8px;display:flex;flex-direction:column;text-align:left", rows));
   }
-  function draw(box, o, b, env) {
+  function draw(box, o, b, env, sh) {
     var K = root.CouchWidgets.kit, E = K.E, now = Date.now(), opts = o.opts || {}, key = teamsOf(opts.teams).join(",");
     var web = (K.dataOf(env) || {}).web, rec = web && web.myteams && web.myteams[key];
     // the designer shows the real scores once they are here, and a sample until then
@@ -184,7 +207,9 @@
     if (!teams) { K.empty(box, b, "tv", rec ? "Scores can't be read right now" : "Getting scores", rec ? "Trying again in a few minutes" : "They show here in a moment"); return; }
     // a team that could not be read says so, instead of quietly going missing
     var list = order(teams, now).concat(((rec && rec.ok && rec.v.missing) || []).map(function (id) { var x = id.split(":"); return { kind: "off", gone: true, t: { id: id, name: x[1].toUpperCase() + " (" + x[0].toUpperCase() + ")", abbr: x[1].toUpperCase(), colour: "" } }; })), PAD = b.w >= 380 ? 16 : 6, W = b.w - K.ed(b) - 2 * PAD, H = b.h - K.ed(b) - 12, live = list.some(function (v) { return v.kind === "live"; });
-    var head = b.h >= 260, showLast = true, need = function () { return (head ? 52 : 0) + list.reduce(function (n, v) { return n + (v.kind === "off" ? 58 : showLast && v.last && v.kind !== "live" ? 136 : 104); }, 0); };
+    // no heading unless the layout gives the tile a title, or there is something to say about the scores
+    var title = opts.label || "", say = isSample ? "Sample" : rec && rec.stale ? "Not updated lately" : "", dark = darkCard(sh, env);
+    var head = b.h >= 260 && !!(title || say), showLast = true, need = function () { return (head ? 52 : 0) + list.reduce(function (n, v) { return n + (v.kind === "off" ? 58 : showLast && v.last && v.kind !== "live" ? 136 : 104); }, 0); };
     if (need() > H * 1.12) showLast = false;
     var s = K.clamp(Math.min(H / need(), W / 520), 0.8, 1.45), f = function (n) { return Math.max(22, Math.round(n * s)) + "px"; }, p = function (n) { return Math.round(n * s) + "px"; };
     // a small box: as many teams as fit, the ones that matter most first
@@ -193,17 +218,15 @@
     var narrow = W < 380;
     // a slim card: full rows spread from the heading to the bottom, with who and when on lines of their own.
     // With less height a team out of season takes two lines, and then the last results go
-    var ons = list.filter(function (v) { return v.kind !== "off"; }).length, offs = list.length - ons, room = H - 52;
-    if (head && W < 480 && room >= 108 * ons + 72 * offs) {
-      drawTall(box, list, { K: K, W: W + 16, even: room >= 150 * list.length, last: room >= 136 * ons + 72 * offs, now: now, h24: env.clock24, SUB: SUB, PILL: PILL, title: opts.label || "My teams",
-        note: isSample ? "Sample" : rec && rec.stale ? "Not updated lately" : "" });
+    var ons = list.filter(function (v) { return v.kind !== "off"; }).length, offs = list.length - ons, room = H - (head ? 52 : 0);
+    if (b.h >= 260 && W < 480 && room >= 108 * ons + 72 * offs) {
+      drawTall(box, list, { K: K, W: W + 16, even: room >= 150 * list.length, last: room >= 136 * ons + 72 * offs, now: now, h24: env.clock24, SUB: SUB, PILL: PILL, title: title, note: say, head: head, dark: dark });
       return;
     }
     var kids = shown.map(function (v) {
-      var t = v.t, off = v.kind === "off", size = off ? 42 : 64, col = t.colour || "#3a3f4a";
-      var badge = E("div", "", "flex:none;width:" + p(size) + ";height:" + p(size) + ";border-radius:" + p(size * 0.28) + ";background:" + col + ";color:" + root.CouchWidgets.autoInk(col) +
-        ";display:flex;align-items:center;justify-content:center;font-weight:800;font-size:" + p(off ? 16 : 23) + ";box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.22)", [t.abbr]);
-      if (off) return E("div", "", "display:flex;align-items:center;flex:none;height:" + p(58), [badge,
+      var t = v.t, off = v.kind === "off", size = off ? 42 : 64;
+      var logo = badge(E, t, size * s, (off ? 16 : 23) * s, "0", dark);
+      if (off) return E("div", "", "display:flex;align-items:center;flex:none;height:" + p(58), [logo,
         E("div", "", ONE + "margin-left:" + p(16) + ";font-size:" + f(24), [E("b", "", "font-weight:700", [t.name]), E("span", "", SUB, ["  " + (v.gone ? "Couldn't load, trying again" : offWords(v, now))])])]);
       var top = E("div", "", "display:flex;align-items:baseline;min-width:0", [E("span", "", ONE + "font-size:" + f(31) + ";font-weight:740;line-height:1.2", [t.name]),
         t.record && !narrow ? E("span", "", SUB + "flex:none;margin-left:" + p(12) + ";font-size:" + f(23) + ";font-weight:600", [t.record]) : null]);
@@ -211,12 +234,12 @@
         : [E("div", "", ONE + "font-size:" + f(25) + ";font-weight:600", [nextWords(v.next, now, env.clock24)]), showLast && v.last ? E("div", "", ONE + SUB + "font-size:" + f(23), [lastWords(v.last)]) : null];
       var right = g ? E("div", "", "flex:none;text-align:right;margin-left:" + p(14), [E("div", "", "font-size:" + f(42) + ";font-weight:800;line-height:1.05;font-variant-numeric:tabular-nums", [g.us + "\u2013" + g.them]),
         E("div", "", SUB + "font-size:" + f(22) + ";font-weight:600", [versus(g)])]) : null;
-      return E("div", "", "display:flex;align-items:center;flex:none;height:" + p(showLast && v.last && !g ? 136 : 104) + ";border-top:1.5px solid rgba(255,255,255,.1)", [badge,
+      return E("div", "", "display:flex;align-items:center;flex:none;height:" + p(showLast && v.last && !g ? 136 : 104) + ";border-top:1.5px solid rgba(255,255,255,.1)", [logo,
         E("div", "", "flex:1;min-width:0;margin-left:" + p(18), [top].concat(lines)), right]);
     });
     if (kids[0] && !head) kids[0].style.borderTop = "0";
-    var note = isSample ? E("span", "", SUB + "font-size:" + f(22), ["Sample"]) : live ? E("span", "", PILL + "font-size:" + f(22), ["Live now"]) : rec && rec.stale ? E("span", "", SUB + "font-size:" + f(22), ["Not updated lately"]) : null;
-    if (head) kids.unshift(E("div", "", "display:flex;align-items:center;justify-content:space-between;flex:none;height:" + p(52), [E("span", "", ONE + SUB + "font-size:" + f(25) + ";font-weight:680", [opts.label || "My teams"]), note]));
+    var note = live && !isSample ? E("span", "", PILL + "font-size:" + f(22), ["Live now"]) : say ? E("span", "", SUB + "font-size:" + f(22), [say]) : null;
+    if (head) kids.unshift(E("div", "", "display:flex;align-items:center;justify-content:space-between;flex:none;height:" + p(52), [E("span", "", ONE + SUB + "font-size:" + f(25) + ";font-weight:680", [title]), note]));
     K.add(box, E("div", "", "height:100%;box-sizing:border-box;padding:6px " + PAD + "px;display:flex;flex-direction:column;justify-content:center;text-align:left", kids));
   }
 
