@@ -222,11 +222,40 @@
     var own = depthImgOk(bg.depth_image);
     return own || (DEPTH_SCENE.test(src) ? (/^backgrounds\/loop-/.test(src) ? src.replace(/\.jpg$/, "-fg.png") : src.replace(/\.jpg$/, "-fg.webp")) : "");
   }
-  // background.times: a photo for each time of day, by the names app.js gives them (sunPhase). PHASE is the one
-  // showing. shot() is the photo to draw now: that time's own, else background.image.
-  var TIMES = ["dawn", "day", "dusk", "night"], PHASE = "", TURNING = "";
-  function phaseNow() { try { return hooks.phase ? hooks.phase() : ""; } catch (e) { return ""; } }
-  function shotAt(bg, phase) { bg = obj(bg); return imgOk(obj(bg.times)[phase]) || imgOk(bg.image); }
+  // background.times: a collection of photos for each time of day, each time starting at a minute of the TV's own
+  // clock (12:00 am itself is still night). PHASE is the time and the day showing ("dusk|20454"). shot() is the photo
+  // to draw now: that time's photo of the day, else the one of the time before it (LIKE), else background.image.
+  var TIMES = { overnight: 1, dawn: 360, day: 600, afternoon: 840, dusk: 1020, night: 1200 }, LIKE = { afternoon: "day", overnight: "night" }, PHASE = "", TURNING = "";
+  function phaseNow() {
+    var t = new Date(Date.now() - 60000), m = t.getHours() * 60 + t.getMinutes() + 1, at = "night";   // a minute back, so 12:00 am is the day before's
+    for (var k in TIMES) if (m >= TIMES[k]) at = k;
+    return at + "|" + Math.floor(Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()) / 864e5);
+  }
+  // the photo of the day: a shuffled order, new each time round, so all of them come by, none two days running, and
+  // every TV (and every reload) picks the same one
+  function shuffled(n, seed) {
+    var h = 2166136261, out = [], i, j, x;
+    for (i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619);
+    for (i = 0; i < n; i++) out.push(i);
+    for (i = n - 1; i > 0; i--) {
+      h = Math.imul(h ^ (h >>> 15), 2246822519) + 1; h ^= h >>> 13;
+      j = (h >>> 0) % (i + 1); x = out[i]; out[i] = out[j]; out[j] = x;
+    }
+    return out;
+  }
+  function ofDay(list, name, day) {
+    var n = list.length, round = Math.floor(day / n), o;
+    if (n < 3) return list[day % n];   // two take turns
+    o = shuffled(n, name + round);
+    if (shuffled(n, name + (round - 1))[n - 1] === o[0]) { o[0] = o[1]; o[1] = shuffled(n, name + (round - 1))[n - 1]; }
+    return list[o[day % n]];
+  }
+  function photos(v) { return (Array.isArray(v) ? v : [v]).map(imgOk).filter(Boolean).slice(0, 24); }
+  function shotAt(bg, phase) {
+    bg = obj(bg);
+    var p = phase.split("|"), tm = obj(bg.times), own = photos(tm[p[0]]), list = own.length ? own : photos(tm[LIKE[p[0]]]);
+    return (list.length && ofDay(list, p[0], Number(p[1]) || 0)) || imgOk(bg.image);
+  }
   function shot(bg) { return shotAt(bg, PHASE); }
   // a looping video behind the home (background.video, bg-video.js): only with its still picture
   function vidOk(u) { return window.CouchVideo ? window.CouchVideo.refOk(u, { designer: DESIGNER, origin: location.origin }) : ""; }
@@ -714,9 +743,9 @@
       var vid = vidOk(bg.video);
       if (vid) { out.background.video = vid; if (out.background.blur) { delete out.background.blur; note("A video background is not blurred, so the blur was taken off."); } }
       else if (bg.video !== undefined) note("That video background is not allowed: only a built in loop or a video from Couch TV Studio's store.");
-      // times: another photo for the morning, day, evening or night. The hills and the video belong to one photo, so not with these
+      // times: other photos for each time of day (TIMES), one or a list. The hills and the video belong to one photo, so not with these
       var times = {}, tm = obj(bg.times);
-      TIMES.forEach(function (k) { var u = imgOk(tm[k]); if (u) times[k] = u; });
+      Object.keys(TIMES).forEach(function (k) { var l = photos(tm[k]); if (l.length) times[k] = l; });
       if (Object.keys(times).length) {
         out.background.times = times;
         if (out.background.video) note("A video background does not change through the day, so the video was left out.");

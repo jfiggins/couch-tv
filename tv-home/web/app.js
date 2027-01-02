@@ -14033,7 +14033,6 @@
       // a design's video background keeps its still picture with Lighter home or in power save
       videoEnv: function () { var ps = false; try { ps = !!(TV && TV.powerSave && TV.powerSave()); } catch (e) {} return { lighter: LIGHTER, powerSave: ps }; },
       clock: function () { glassShown = ""; clock(); musicPopNewPhoto(); },
-      phase: sunPhase,
       apps: function () { renderGrid(); },
       guest: function () { return guestModeOn(); },
       row: function () { applySpotifyAlign(); },
