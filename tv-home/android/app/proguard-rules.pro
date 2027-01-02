@@ -3,6 +3,11 @@
     @android.webkit.JavascriptInterface <methods>;
 }
 
+# The screensaver's page calls these through window.Saver (Saver.kt).
+-keepclassmembers class app.couchtv.launcher.Saver$Page {
+    @android.webkit.JavascriptInterface <methods>;
+}
+
 # Smart home: the page calls these through window.TVHA (HaPage.kt).
 -keepclassmembers class app.couchtv.launcher.HaPage {
     @android.webkit.JavascriptInterface <methods>;

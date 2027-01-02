@@ -2166,6 +2166,8 @@
   var BG = { src: "", ok: false };
   function background(d) {
     var src = shot(d.background);
+    // today's photo from each of TIMES on, for the screensaver (own/saver.html)
+    if (!DESIGNER) try { localStorage.setItem("own.photos", JSON.stringify(Object.keys(TIMES).map(function (k) { return [TIMES[k], shotAt(d.background, k + "|" + phaseNow().split("|")[1])]; }).filter(function (p) { return p[1]; }))); } catch (e) {}
     if (src !== BG.src) {
       BG = { src: src, ok: false };
       ROOT.classList.remove("cd-bg-missing");

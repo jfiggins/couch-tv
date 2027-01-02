@@ -993,6 +993,20 @@ adb shell cmd notification allow_listener app.couchtv.launcher/app.couchtv.launc
 
 *Note:* Media sessions are an Android system feature, so TVs without Android do not have the card.
 
+## Screensaver (optional, this fork's own build)
+
+A dim page in place of the TV's screensaver: the time, the date, the weather, and the song with a moving wave while
+Spotify plays on the TV. Behind it is the home's photo for that time of day, if the layout has one.
+
+Switch it on with `COUCH_SAVER=1` on `apply.sh`. `undo.sh` puts the TV's own back.
+
+- It starts after the TV's own screensaver time, over any app that lets the TV rest.
+- Volume, play, pause, next and previous leave it up. Any other button closes it.
+- With the bridge off, it shows the time, the date and the song.
+- The wave is drawn, not measured from the sound.
+- The words stay in the top left and do not move.
+- The TV still turns itself off after its own sleep time (`settings get secure sleep_timeout`, in milliseconds).
+
 ## Plex (optional, option B)
 
 Off unless you add it. With no `plex` section (or `"enabled": false`) nothing changes: no calls to

@@ -152,6 +152,7 @@ class FireWatch : AccessibilityService() {
     override fun onAccessibilityEvent(e: AccessibilityEvent) {
         if (e.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = e.packageName?.toString()
+        if (Saver.up && pkg == packageName) return   // our own screensaver: what is under it is still what is in front
         lastWindowPkg = pkg; lastWindowAt = SystemClock.elapsedRealtime()   // for onUnbind: was the Accessibility settings screen the last window?
         // Fibe opened from couch-tv's own tile stays open (see [fibeOpenedNow]). Once any other window
         // comes forward, after the launch has settled, Fibe is only ever replaced again by a new open.

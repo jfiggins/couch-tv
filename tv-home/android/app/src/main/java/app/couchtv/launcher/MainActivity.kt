@@ -434,6 +434,7 @@ class MainActivity : Activity() {
         if (pageReady) {
             if ((web as? HomeWebView)?.aerials == true) { web?.pauseTimers(); js("window.couchAway && couchAway(true)") }
             else { web?.onPause(); web?.pauseTimers() }
+            if (Saver.up) web?.resumeTimers()   // one switch for every page in the app, and the screensaver's page is on
         }
     }
 
@@ -1730,7 +1731,7 @@ class MainActivity : Activity() {
         fun musicPlaying(playing: Boolean) {
             main.post {
                 main.removeCallbacks(releaseMusicScreen)
-                val keep = resumed && playing
+                val keep = resumed && playing && !Saver.chosen(this@MainActivity)   // our own screensaver shows the song
                 web?.keepScreenOn = keep
                 if (keep) main.postDelayed(releaseMusicScreen, 20_000L)
             }

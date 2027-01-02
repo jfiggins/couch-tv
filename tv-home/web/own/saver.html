@@ -1,0 +1,133 @@
+<!doctype html>
+<!-- The screensaver (Saver.kt loads this page): the home's photo, dimmed, the time, the date, the weather, and the
+     song with a moving wave while music plays. In a browser: saver.html?demo=1 shows a made-up song and weather. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Screensaver</title>
+<style>
+@font-face { font-family: Clock; src: url("../fonts/inter-clock-200.woff2") format("woff2"); }
+@font-face { font-family: Inter; font-weight: 100 900; src: url("../fonts/inter-latin-wght-normal.woff2") format("woff2"); }
+html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor: none; }
+body { font-family: Inter, sans-serif; color: #fff; }
+#photo { position: fixed; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 3s ease; }
+#photo.on { opacity: .2; }
+.night #photo.on { opacity: .1; }
+/* stays in the top left: the owner does not want it to move */
+#all { position: fixed; left: 7vw; top: 14vh; opacity: 0; transition: opacity 2s ease; }
+#all.on { opacity: .72; }
+.night #all.on { opacity: .45; }
+#time { font-family: Clock, Inter, sans-serif; font-size: 11vw; line-height: .95; letter-spacing: -.02em; margin-left: -.05em; }
+#time small { font-family: Inter, sans-serif; font-size: .2em; font-weight: 300; letter-spacing: .02em; margin-left: .35em; }
+#day { font-size: 1.9vw; font-weight: 300; margin-top: 1.6vh; white-space: pre; }
+#song { height: 0; opacity: 0; transition: height 1.5s ease, opacity 1.5s ease; overflow: hidden; }
+#song.on { height: 10.6vw; opacity: 1; }
+#wave { display: block; width: 30vw; height: 5.2vw; margin-top: 1.2vw; }
+#title, #artist { max-width: 60vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.35; }
+#title { font-size: 1.5vw; font-weight: 500; margin-top: .3vw; }
+#artist { font-size: 1.25vw; font-weight: 300; opacity: .75; }
+</style>
+</head>
+<body>
+<img id="photo" alt="">
+<div id="all">
+  <div id="time"></div>
+  <div id="day"></div>
+  <div id="song"><canvas id="wave"></canvas><div id="title"></div><div id="artist"></div></div>
+</div>
+<script src="../config.js"></script>
+<script>
+(function () {
+  "use strict";
+  var Q = new URLSearchParams(location.search), DEMO = Q.get("demo") === "1", TV = window.Saver, KEY = Q.get("key");
+  var HOME = (window.COUCH_CONFIG || {}).home || {}, ST = {};
+  try { ST = JSON.parse(TV.settings()).s || {}; } catch (e) {}   // Home settings made on this TV win over config.json
+  var F = (ST.wx_unit || HOME.wx_unit) === "f", H24 = (ST.clock || HOME.clock) === "24h", wx = "", playing = false;
+  function $(id) { return document.getElementById(id); }
+  function put(id, s) { if ($(id).textContent !== s) $(id).textContent = s; }
+
+  // ---- the time, the date and the weather
+  function tick() {
+    var d = new Date(), h = d.getHours(), m = ("0" + d.getMinutes()).slice(-2);
+    var t = H24 ? ("0" + h).slice(-2) + ":" + m : (h % 12 || 12) + ":" + m + "<small>" + (h < 12 ? "AM" : "PM") + "</small>";
+    if ($("time").innerHTML !== t) { $("time").innerHTML = t; photo(h * 60 + d.getMinutes()); }
+    put("day", d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }) + (wx ? "   \u00b7   " + wx : ""));
+    document.documentElement.classList.toggle("night", h >= 21 || h < 6);
+  }
+  function weather() {
+    var x = new XMLHttpRequest();
+    x.open("GET", "/api/weather" + (Q.get("tv") ? "?tv=" + encodeURIComponent(Q.get("tv")) : ""));
+    if (KEY) x.setRequestHeader("Authorization", "Bearer " + KEY);
+    x.onload = function () {
+      try {
+        var w = JSON.parse(x.responseText);
+        if (w.ok && typeof w.temp === "number") wx = (F ? Math.round(w.temp * 9 / 5 + 32) + "\u00b0F" : w.temp + "\u00b0C") + (w.text ? "   " + w.text : "");
+      } catch (e) {}
+      tick();
+    };
+    x.send();
+  }
+
+  // ---- the photo the home would show at this time (design.js writes the list)
+  function photo(now) {
+    var src = "", list;
+    try { list = JSON.parse(localStorage.getItem("own.photos")) || []; } catch (e) { list = []; }
+    list.forEach(function (p) { if (!src || now >= p[0]) src = p[1]; });
+    if (now < 1 && list.length) src = list[list.length - 1][1];   // 12:00 am itself is still night
+    if (DEMO && !src) src = "backgrounds/scene-golden.jpg";
+    var el = $("photo");
+    if (!src || el.getAttribute("data-src") === src) return;
+    el.setAttribute("data-src", src);
+    el.classList.remove("on");
+    el.onload = function () { el.classList.add("on"); };
+    setTimeout(function () { el.src = /^(https?:|data:)/.test(src) ? src : "../" + src; }, el.src ? 3000 : 0);
+  }
+
+  // ---- the song, from the TV's own player
+  function song() {
+    var s = null;
+    try { s = DEMO ? { state: "playing", title: "Midnight Drive", artist: "The Demo Band" } : JSON.parse(TV.song()); } catch (e) {}
+    playing = !!(s && s.title && (s.state === "playing" || s.state === "buffering"));
+    if (playing) { put("title", s.title); put("artist", s.artist || ""); wave(); }
+    $("song").classList.toggle("on", playing);
+  }
+
+  // ---- the wave: three lines that swell and flow. Made up, not measured from the sound. 30 pictures a second
+  var C = $("wave"), G = C.getContext("2d"), size = 0, running = false, last = 0;
+  function wave() {
+    if (running) return;
+    running = true;
+    requestAnimationFrame(draw);
+  }
+  function draw(now) {
+    if (now - last < 32) { requestAnimationFrame(draw); return; }
+    var step = Math.min(now - last, 100) / 1000;
+    last = now;
+    size += ((playing ? 1 : 0) - size) * Math.min(1, step * 2);   // rises with the music, sinks flat after it
+    if (!playing && size < .01) { running = false; G.clearRect(0, 0, C.width, C.height); return; }
+    var w = C.width, h = C.height, t = now / 1000, swell = .68 + .2 * Math.sin(t * 1.7) + .12 * Math.sin(t * 2.9 + 1);
+    G.clearRect(0, 0, w, h);
+    G.lineWidth = Math.max(1.5, h / 34);
+    for (var k = 0; k < 3; k++) {
+      G.beginPath();
+      for (var x = 0; x <= w; x += 4) {
+        var p = x / w, y = Math.pow(Math.sin(Math.PI * p), 1.5) * size * swell * (1 - k * .3) * h * .48 *
+          Math.sin(p * (17 + k * 5) - t * (2.6 + k * .7) + k * 1.3);
+        if (x) G.lineTo(x, h / 2 + y); else G.moveTo(x, h / 2 + y);
+      }
+      G.strokeStyle = "rgba(255,255,255," + [.95, .5, .28][k] + ")";
+      G.stroke();
+    }
+    requestAnimationFrame(draw);
+  }
+  C.width = Math.round(innerWidth * .3); C.height = Math.round(innerWidth * .052);
+
+  if (DEMO) wx = "64\u00b0F   Partly cloudy"; else { weather(); setInterval(weather, 15 * 60000); }
+  tick(); setInterval(tick, 1000);
+  song(); setInterval(song, 2000);
+  requestAnimationFrame(function () { $("all").classList.add("on"); });
+})();
+</script>
+</body>
+</html>

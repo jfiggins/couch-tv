@@ -340,6 +340,8 @@ gains a permission these tables do not explain.
   when the app is not open. Where a computer granted secure settings and the Home button watch is
   listed as on but not running, it switches the watch back on. A watch you switched off stays off.
   It reads nothing from the screen.
+- **Screensaver** (`Saver`, Home): a dim clock, date, weather and song in place of the TV's own screensaver. It does
+  nothing until it is the TV's chosen one (`COUCH_SAVER=1`, docs/CONFIG.md).
 - **Home gear button** (`KeyWatch`, Home): an accessibility service you switch on yourself in
   Accessibility. It catches only the remote's gear button.
 - **Spotify playback access** (`SpotifySessionAccess`, Home): a notification listener you switch on yourself

@@ -51,6 +51,13 @@ for p in com.amazon.device.software.ota com.amazon.device.software.ota.override;
 done
 # Smart home's doorbell card: take back "display over other apps" if apply.sh granted it.
 "$PY" "$T" shell "appops set app.couchtv.launcher SYSTEM_ALERT_WINDOW default" > /dev/null 2>&1 || true
+# The screensaver the TV had before COUCH_SAVER=1.
+if [ -f "$HERE/../tvs/$TV_NAME.saver" ]; then
+  HAD=$(cat "$HERE/../tvs/$TV_NAME.saver")
+  if [ -z "$HAD" ] || [ "$HAD" = null ]; then "$PY" "$T" shell "settings delete secure screensaver_components" > /dev/null
+  else "$PY" "$T" shell "settings put secure screensaver_components $HAD"; fi
+  rm -f "$HERE/../tvs/$TV_NAME.saver"
+fi
 # The screensaver button's "modify system settings" grant goes back too.
 "$PY" "$T" shell "appops set app.couchtv.launcher WRITE_SETTINGS default" > /dev/null 2>&1 || true
 # Spotify notification access goes back

@@ -40,6 +40,8 @@
 # Screen time widget (usage access). They stay on the TV. undo.sh takes it back.
 # Apps' picks (opt in): APP_PICKS=1 gives the home notification access to read the recommendation cards apps
 # post as notifications (Netflix on a Fire TV), for Keep watching. They stay on the TV. undo.sh takes it back.
+# Screensaver (opt in, this fork's own build): COUCH_SAVER=1 makes the home's dim clock page the TV's screensaver
+# (docs/CONFIG.md). undo.sh puts the TV's own back.
 # Pause Fire OS updates (opt in, Fire TV only): PAUSE_UPDATES=1 suspends Amazon's system update packages and stops
 # them running in the background, so an update cannot undo the home takeover. No security updates arrive
 # while paused. App updates through the Appstore keep working. Skipped quietly on any other TV. undo.sh takes it back.
@@ -236,6 +238,18 @@ fi
 # Without it nothing changes (a switch made in the TV's own Usage access screen stays as it is).
 if [ "${SCREEN_TIME:-}" = 1 ]; then
   "$PY" "$T" shell "appops set app.couchtv.launcher GET_USAGE_STATS allow" > /dev/null 2>&1 || true
+fi
+
+# The home's own screensaver (Saver.kt) in place of the TV's: only with COUCH_SAVER=1. The one the TV had is kept for undo.sh.
+if [ "${COUCH_SAVER:-}" = 1 ]; then
+  if "$PY" "$T" shell "dumpsys package app.couchtv.launcher" | grep -q "launcher/\.Saver"; then
+    HAD=$("$PY" "$T" shell "settings get secure screensaver_components" | tr -d '\r')
+    case "$HAD" in app.couchtv.launcher/*) ;; *) echo "$HAD" > "$HERE/../tvs/$TV_NAME.saver" ;; esac
+    "$PY" "$T" shell "settings put secure screensaver_components app.couchtv.launcher/.Saver; settings put secure screensaver_enabled 1; settings put secure screensaver_activate_on_sleep 1"
+    echo "     the screensaver is couch-tv's own"
+  else
+    echo "     COUCH_SAVER=1 skipped: this app has no screensaver in it (it needs this fork's own build)"
+  fi
 fi
 
 echo "2/4  Keeping the TV's own home and setup on"

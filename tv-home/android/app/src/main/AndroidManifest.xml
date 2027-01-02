@@ -250,6 +250,17 @@
             <meta-data android:name="android.service.notification.disabled_filter_types"
                 android:value="conversations|alerting|ongoing|silent" />
         </service>
+        <!-- The screensaver (Saver.kt). Only listed until it is chosen: COUCH_SAVER=1 sh apply.sh -->
+        <service
+            android:name=".Saver"
+            android:exported="true"
+            android:label="Couch TV"
+            android:permission="android.permission.BIND_DREAM_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.dreams.DreamService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
         <!-- TCL only (issue #94, TclPlaceholderInput.kt): an empty TV input that TCL's boot manager
              counts as a reason to let this app start and bind its services at boot. Off here and
              switched on at runtime on a TCL, so no other TV lists a new input. -->
