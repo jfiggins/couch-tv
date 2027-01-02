@@ -1,4 +1,4 @@
-// A background with a photo for each time of day (background.times): each shows in its turn, and the screen is never without one.
+// A background with a photo for each time of day (background.times): each shows at its hours, and a collection shows another one each day.
 // COUCHTV_PLAYWRIGHT=<folder with Playwright> node tests/test_day_background_browser.mjs
 import { createRequire } from "node:module";
 import http from "node:http";
@@ -30,35 +30,54 @@ const ok = (c, m) => { if (!c) { bad++; console.log("FAIL " + m); } };
 const errors = [];
 // the photo the page has settled on: read from its style rule, as what is drawn is a mix of two during the fade
 const shown = (page) => page.evaluate(() => { const m = /#cd-bg i\{[^}]*scene-([a-z]+)\.jpg/.exec((document.getElementById("cd-style") || {}).textContent || ""); return m && document.documentElement.classList.contains("cd-bg") ? m[1] : "none"; });
-// a whole day, half an hour at a time (dawn and dusk last longer than that): each photo as it came
-async function day(background) {
-  const page = await (await browser.newContext({ viewport: { width: 1920, height: 1080 } })).newPage(), seen = [];
+// a page whose clock starts at 6:30 in the morning where the TV is
+async function open(background) {
+  const page = await (await browser.newContext({ viewport: { width: 1920, height: 1080 }, timezoneId: "America/Bogota" })).newPage();
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.goto(URL_ + "&reset=1");
   await page.evaluate((x) => { localStorage.clear(); localStorage.setItem("tvdesigner.design", JSON.stringify(x)); }, { ...DESIGN, background });
-  // the sun's height is worked out from the clock, so the page's clock is moved
-  await page.clock.install({ time: new Date("2027-01-01T12:00:00Z") });
+  await page.clock.install({ time: new Date("2027-01-01T11:30:00Z") });
   await page.goto(URL_ + "&design=local");
   await page.clock.runFor(3000);
-  await page.waitForFunction(() => document.documentElement.classList.contains("cd-bg"), null, { timeout: 15000, polling: 100 });
-  for (let i = 0; i <= 48; i++) {
-    const n = await shown(page);
-    if (n !== seen[seen.length - 1]) seen.push(n);
-    await page.clock.fastForward(30 * 60000); await page.clock.runFor(2500); await page.waitForTimeout(80);
-  }
-  return { page, seen };
+  for (let i = 0; i < 150 && await shown(page) === "none"; i++) await page.waitForTimeout(100);   // not waitForFunction: the page's security policy refuses it
+  return page;
 }
-const [all, some] = await Promise.all([day(DESIGN.background), day({ image: P("water"), times: { night: P("night"), dusk: P("nothere") } })]);
-const ring = ["dawn", "water", "golden", "night"], seen = all.seen, page = all.page;
-ok(seen.length >= 4 && seen.every((x, i) => ring.includes(x) && (!i || ring.indexOf(x) === (ring.indexOf(seen[i - 1]) + 1) % 4)), "each time's photo in turn: " + seen.join(", "));
-// a time with no photo of its own uses the main one, and a missing photo leaves the one before it
-ok([...new Set(some.seen)].sort().join() === "night,water", "a time with none, and a missing photo: " + some.seen.join(", "));
+const on = async (page, minutes) => { await page.clock.fastForward(minutes * 60000); await page.clock.runFor(61000); await page.waitForTimeout(80); return shown(page); };
+// a whole day, an hour at a time: the photo at 6:30, 7:30 and so on
+async function day(background) {
+  const page = await open(background), seen = [await shown(page)];
+  for (let i = 0; i < 23; i++) seen.push(await on(page, 59));
+  return { page, seen: seen.join(" ") };
+}
+// the same time each day, for two weeks, and a second TV beside it
+async function days(list) {
+  const page = await open({ image: P("water"), times: { dawn: list } }), seen = [await shown(page)];
+  for (let i = 0; i < 13; i++) seen.push(await on(page, 24 * 60 - 1));
+  return seen;
+}
+// one photo through the evening and up to 12:00 am itself, then the night after 12:01
+async function midnight() {
+  const page = await open({ image: P("water"), times: { night: [P("dawn"), P("golden")], overnight: P("night") } });
+  const late = await on(page, 17 * 60 + 28), twelve = await (async () => { await page.clock.runFor(80000); return shown(page); })(), after = await on(page, 3);
+  return [late, twelve, after];
+}
+const four = [P("dawn"), P("water"), P("golden"), P("night")];
+const [all, old, one, two, mid] = await Promise.all([
+  day({ image: P("water"), times: { overnight: [P("night")], dawn: [P("dawn")], day: [P("water")], afternoon: [P("golden")], dusk: [P("dawn")], night: [P("golden")] } }),
+  day({ image: P("water"), times: { dawn: P("nothere"), dusk: P("golden"), night: P("night") } }), days(four), days(four), midnight()]);
+const page = all.page, x = (n, w) => Array(n).fill(w).join(" ");
+ok(all.seen === [x(4, "dawn"), x(4, "water"), x(3, "golden"), x(3, "dawn"), x(4, "golden"), x(6, "night")].join(" "), "each time's photo at its hours: " + all.seen);
+// one photo a time (a layout from before the collections): overnight is as the night, a time with none uses the main one
+ok(old.seen.endsWith([x(7, "water"), x(3, "golden"), x(10, "night")].join(" ")), "a layout with one photo each: " + old.seen);
+ok(new Set(one).size === 4 && one.every((n, i) => !i || n !== one[i - 1]), "a different photo each day, all of them: " + one.join(", "));
+ok(one.join() === two.join(), "every TV picks the same: " + two.join(", "));
+ok(mid[0] === mid[1] && mid[0] !== "night" && mid[2] === "night", "midnight: " + mid.join(", "));
 
 // what a layout may name
 const san = await page.evaluate(() => { const s = (b) => window.CouchDesign.sanitize({ v: 1, background: b, objects: [] }).background; return [
-  s({ image: "backgrounds/a.jpg", times: { dawn: "https://x.test/a.jpg", noon: "backgrounds/b.jpg" } }),
-  s({ image: "backgrounds/a.jpg", times: { dawn: "backgrounds/mine/photo-0123456789abcdef.jpg" } })]; });
-ok(!san[0].times, "no links and no other names"); ok(san[1].times && san[1].times.dawn, "a photo of your own");
+  s({ image: "backgrounds/a.jpg", times: { dawn: ["https://x.test/a.jpg"], noon: "backgrounds/b.jpg" } }),
+  s({ image: "backgrounds/a.jpg", times: { dawn: ["backgrounds/mine/photo-0123456789abcdef.jpg", "https://x.test/a.jpg"] } })]; });
+ok(!san[0].times, "no links and no other names"); ok(san[1].times && san[1].times.dawn.length === 1, "a photo of your own, and the link beside it left out");
 ok(!errors.length, "page errors " + errors.join("; "));
 await browser.close();
 server.close();

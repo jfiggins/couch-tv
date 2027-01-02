@@ -65,7 +65,7 @@ class DesignerTvs(AioHTTPTestCase):
             self.assertEqual((await (await self.client.get("/api/own/layouts")).json())["photos"], [name])
             self.assertEqual((await self.client.put("/api/own/photos", data=b"<svg onload=x>")).status, 400)
             self.assertEqual((await self.client.put("/api/own/photos", data=b"\xff\xd8\xff" + b"0" * bridge_routes.MAX)).status, 413)
-        background = {"image": name, "times": {"dawn": "backgrounds/scene-dawn.jpg", "night": name}}
+        background = {"image": name, "times": {"dawn": "backgrounds/scene-dawn.jpg", "night": [name, "backgrounds/scene-night.jpg"]}}
         r = await self.client.put("/api/own/design?tv=bedroom", data=json.dumps({**layout("clock"), "background": background}))
         self.assertEqual(r.status, 200, await r.text())
         self.assertEqual((await (await self.client.get("/api/own/design?tv=bedroom")).json())["design"]["background"], background)
